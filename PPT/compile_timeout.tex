@@ -1,0 +1,2206 @@
+\documentclass[aspectratio=169]{beamer}
+
+% ── Theme ─────────────────────────────────────────────────────────
+\usetheme{Madrid}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+% ── Packages ──────────────────────────────────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{ragged2e}
+\usepackage{tikz}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+% ── Image helper ──────────────────────────────────────────────────
+\newcommand{\insertfig}[2][]{%
+  \IfFileExists{figures/#2.png}{\includegraphics[#1]{figures/#2.png}}{%
+    \IfFileExists{figures/#2.jpg}{\includegraphics[#1]{figures/#2.jpg}}{%
+      \IfFileExists{figures/#2.jpeg}{\includegraphics[#1]{figures/#2.jpeg}}{%
+        \IfFileExists{figures/#2.pdf}{\includegraphics[#1]{figures/#2.pdf}}{%
+          \fbox{\parbox{0.75\linewidth}{\centering Missing: figures/#2}}%
+        }%
+      }%
+    }%
+  }%
+}
+
+% ── Metadata ──────────────────────────────────────────────────────
+\title[Road Damage Detection — YOLO11m]{%
+  Road Damage Detection on RDD2022:\\[4pt]
+  \normalsize Surgical Module Injection, Class-wise Ensemble Fusion,\\
+  and Post-Fusion Confidence Recalibration
+}
+\subtitle{M.Tech Dissertation Evaluation}
+\author[Harison Viju]{%
+  \textbf{Harison Viju}\\[2pt]
+  \small Reg.\ No.\ 24100397
+}
+\institute[CUSAT]{%
+  Department of Computer Science and Engineering\\
+  Cochin University of Science and Technology (CUSAT)
+}
+\date{March 2026}
+
+
+% ══════════════════════════════════════════════════════════════════
+\begin{document}
+% ══════════════════════════════════════════════════════════════════
+
+
+% ── TITLE PAGE ────────────────────────────────────────────────────
+\begin{frame}[plain]
+\begin{tikzpicture}[remember picture, overlay]
+
+  \fill[structure.fg]
+    (current page.north west) rectangle
+    ([yshift=-0.56\paperheight] current page.north east);
+
+  \fill[white, opacity=0.20]
+    ([yshift=-0.56\paperheight]  current page.north west) rectangle
+    ([yshift=-0.575\paperheight] current page.north east);
+
+  \node[
+    text width=0.86\paperwidth,
+    align=center,
+    anchor=north,
+    yshift=-0.06\paperheight
+  ] at (current page.north)
+  {
+    \color{white}\large\bfseries
+    Road Damage Detection on RDD2022\\[6pt]
+    \color{white!80!structure.fg}\normalsize
+    Surgical Module Injection · Class-wise Ensemble Fusion\\
+    · Post-Fusion Confidence Recalibration
+  };
+
+  \node[
+    fill=white, fill opacity=0.12,
+    text opacity=1,
+    text=white,
+    text width=0.78\paperwidth,
+    align=center,
+    rounded corners=4pt,
+    inner xsep=14pt, inner ysep=5pt,
+    anchor=north,
+    yshift=-0.35\paperheight
+  ] at (current page.north)
+  {
+    \small\itshape Proposed System:\;\textbf{SurgEns-RDD}\\[4pt]
+    \footnotesize YOLO11m $+$ GatedDyHead $+$ GatedHyperPatch-L10\\
+    $+$ CrackSurgeon-OSPA $+$ AMCRNet
+  };
+
+  \node[
+    text width=0.86\paperwidth,
+    align=center,
+    anchor=south,
+    yshift=0.16\paperheight
+  ] at (current page.south)
+  {
+    \textbf{\large Harison Viju}
+    \quad\textcolor{gray}{\small Reg.\ No.\ 24100397}\\[5pt]
+    \small Department of Computer Science and Engineering\\
+    Cochin University of Science and Technology (CUSAT)\\[6pt]
+    \footnotesize M.Tech Dissertation Evaluation \quad · \quad March 2026
+  };
+
+\end{tikzpicture}
+\end{frame}
+
+
+% ── AGENDA ────────────────────────────────────────────────────────
+\begin{frame}{Agenda}
+  \tableofcontents
+\end{frame}
+
+
+% ══════════════════════════════════════════════════════════════════
+\section{Introduction}
+% ══════════════════════════════════════════════════════════════════
+
+
+% ── INTRODUCTION ──────────────────────────────────────────────────
+\begin{frame}{Introduction}
+
+\textbf{Road damage is a global infrastructure challenge:}
+
+\vspace{0.6em}
+\begin{itemize}
+  \setlength\itemsep{0.55em}
+  \item Pavement defects — cracks, alligator damage, and potholes — reduce road safety
+        and drive up maintenance costs across every country
+  \item Manual inspection is slow, labour-intensive, and produces inconsistent results
+        across different regions and inspectors
+  \item Dashboard-camera based detection enables \textbf{scalable, repeatable,
+        and data-driven} road monitoring at low cost
+\end{itemize}
+
+\vspace{0.7em}
+\textbf{This dissertation builds and evaluates a full detection pipeline on
+RDD2022} — the largest public road damage dataset, covering
+7 countries and 23,767 annotated images.
+
+\end{frame}
+
+
+% ══════════════════════════════════════════════════════════════════
+%  PROBLEM STATEMENT SLIDE
+%  Place this immediately after the Motivation slide,
+%  before the Objectives slide.
+% ══════════════════════════════════════════════════════════════════
+
+\begin{frame}{Problem Statement}
+
+
+\vspace{0.7em}
+
+\textbf{To design and develop} a robust, reproducible, and
+class-aware road damage detection pipeline on the RDD2022 benchmark that:
+
+\vspace{0.3em}
+\begin{itemize}
+  \setlength\itemsep{0.45em}
+  \item addresses the morphological heterogeneity of the four standard damage
+        classes (D00, D10, D20, D40) through specialised architectural
+        modifications to a pretrained YOLO11m detector;
+  \item exploits prediction complementarity across multiple model variants
+        via a class-conditional weighted box fusion strategy; and
+  \item further refines detection confidence through a leakage-free,
+        box-level quality recalibration network trained exclusively on
+        training-set predictions.
+\end{itemize}
+
+\end{frame}
+
+% % ── MOTIVATION ────────────────────────────────────────────────────
+% \begin{frame}{Motivation}
+
+% \textbf{Why is this problem still hard, despite strong off-the-shelf detectors?}
+
+% \vspace{0.6em}
+% \begin{itemize}
+%   \setlength\itemsep{0.55em}
+%   \item \textbf{Class morphology varies widely} —
+%         a thin longitudinal crack (D00), a mesh alligator crack (D20),
+%         and a compact pothole (D40) have almost nothing in common geometrically
+
+%   \item \textbf{Single models make complementary errors} —
+%         a model strong on thin cracks tends to be weaker on potholes,
+%         and vice versa; no single checkpoint is optimal for all four classes
+
+%   \item \textbf{Low-confidence true positives are systematically suppressed} —
+%         thin cracks and small potholes generate weak predictions that standard
+%         confidence thresholds filter out before any ensemble can recover them
+
+%   \item \textbf{Standard WBF treats all classes identically} —
+%         class-agnostic fusion cannot exploit the morphological differences
+%         between crack types
+% \end{itemize}
+
+% \end{frame}
+
+
+% % ── OBJECTIVES ────────────────────────────────────────────────────
+% \begin{frame}{Objectives}
+
+% \begin{enumerate}
+%   \setlength\itemsep{0.6em}
+
+%   \item \textbf{Build a reproducible four-class RDD2022 baseline} using YOLO11m
+%         with a single unified evaluation protocol throughout
+%         (pycocotools, imgsz\,=\,768, TTA, conf\,=\,0.001)
+
+%   \item \textbf{Design and evaluate three surgical attention modules} —
+%         GatedDyHead, GatedHyperPatch-L10, and CrackSurgeon-OSPA —
+%         each injected into the pretrained neck via a ReZero gate
+
+%   \item \textbf{Develop a class-conditional WBF strategy (S23)} that routes
+%         each damage class to the source subset best suited to its morphology
+
+%   \item \textbf{Train a leakage-free post-fusion recalibrator (AMCRNet)} on
+%         training-set predictions to re-rank merged boxes by
+%         predicted true-positive quality
+
+% \end{enumerate}
+
+% \end{frame}
+% %================================================
+\section{Dataset}
+%================================================
+
+\begin{frame}{Dataset Description}
+\justifying
+\begin{columns}[T]
+  \begin{column}{0.55\textwidth}
+    \begin{itemize}
+      \item Road Damage Dataset (RDD2022).
+      \item Regions: Japan, India, Czech Republic, Norway, United States, and China.
+      \item Labels: class types with bounding boxes.
+      \item Image sizes: 720$\times$720, 1024$\times$1024, 512$\times$512.
+      \item Dataset size: 12.35 GB.
+    \end{itemize}
+  \end{column}
+  \begin{column}{0.40\textwidth}
+    \centering
+    \IfFileExists{damage.png}{\includegraphics[width=\linewidth,height=0.45\textheight,keepaspectratio]{damage.png}\\[0.3em]}{}
+    \IfFileExists{bb.png}{\includegraphics[width=0.75\linewidth,height=0.4\textheight]{bb.png}}{}
+  \end{column}
+\end{columns}
+\end{frame}
+
+
+
+%================================================
+\section{Literature Survey}
+%================================================
+
+\begin{frame}{Literature Survey}
+\scriptsize
+\centering
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{4pt}
+
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|p{2.8cm}|p{0.8cm}|p{4.8cm}|p{2.8cm}|p{2.8cm}|p{3.2cm}|}
+\hline
+\textbf{Paper [Ref]} & \textbf{Year} & \textbf{Methodology} & \textbf{Key Advantage} & \textbf{Main Limitation} & \textbf{Performance (RDD2022)} \\
+\hline\hline
+Ensemble YOLO [1] & 2025 &
+Ensemble of YOLOv5mu, YOLOv8m, and YOLOv8x with targeted high-resolution strategy. &
+Strong cross-country generalization and robust detection diversity. &
+Higher inference cost due to multi-model ensemble. &
+F1-score: 68.49\%; 0.1642 s/image. \\
+\hline
+Attention Ensemble [2] & 2024 &
+YOLOv5-based ensemble with SE and CA attention plus TTA. &
+Simple training setup with complementary attention behavior. &
+Ensemble+TTA reduces inference speed for real-time use. &
+F1-score: 69.12\% (Test1), 67.72\% (Test2). \\
+\hline
+RDD-YOLO [3] & 2024 &
+YOLOv8x improved using SimAM, GhostConv, and bilinear interpolation. &
+Better detail preservation with reduced redundant computation. &
+Still heavy due to YOLOv8x baseline dependency. &
+mAP@50: 62.5\%; F1: 69.6\%. \\
+\hline
+YOLO9tr [4] & 2024 &
+Lightweight YOLOv9s variant with PSA before detection head. &
+Excellent speed with competitive road-damage accuracy. &
+Class imbalance sensitivity in extended class setup. &
+mAP@50: 65.5\%; up to 136 FPS. \\
+\hline
+\end{tabular}%
+}
+\end{frame}
+
+
+%================================================
+\section{Proposed Methodology}
+%================================================
+
+% ── SLIDE: Pipeline Overview ─────────────────────────────────────────────
+\begin{frame}{Proposed Methodology Pipeline}
+\centering
+\includegraphics[width=0.96\linewidth,height=0.62\textheight,keepaspectratio]{Figures/figure1.png}
+
+\vspace{0.5em}
+\begin{columns}[T]
+\column{0.25\textwidth}
+\centering
+\textbf{\scriptsize Step 1}\\
+\scriptsize Dataset prep \& stratified split
+\column{0.25\textwidth}
+\centering
+\textbf{\scriptsize Step 2}\\
+\scriptsize Surgical YOLO11m variants
+\column{0.25\textwidth}
+\centering
+\textbf{\scriptsize Step 3}\\
+\scriptsize Class-wise WBF fusion
+\column{0.25\textwidth}
+\centering
+\textbf{\scriptsize Step 4}\\
+\scriptsize AMCRNet recalibration
+\end{columns}
+\end{frame}
+% -------Data Preparation Slide
+
+\begin{frame}{Data Preparation and Stratified Split}
+\scriptsize
+\begin{itemize}
+\item Included classes: D00, D10, D20, D40; excluded non-standard classes: D01, D11, D43, D44, D50, Repair.
+\item Valid 4-class annotation files: 23,767.
+\item Excluded non-standard annotations: 10,705.
+\item Per-country retained annotations: China\_Drone 3,068; China\_MotorBike 4,649; Czech 1,745; India 6,831; Japan 16,467; Norway 11,228; United\_States 11,014.
+\end{itemize}
+
+\vspace{0.2em}
+\begin{table}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Split} & \textbf{Images} & \textbf{D00} & \textbf{D10} & \textbf{D20 / D40} \\
+\midrule
+Train & 16,650 (70.1\%) & 18,164 & 8,337 & 7,442 / 4,620 \\
+Val   & 4,722 (19.9\%)  & 5,271  & 2,337 & 2,131 / 1,263 \\
+Test  & 2,395 (10.1\%)  & 2,580  & 1,153 & 1,043 / 661 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\small
+Split strategy: multilabel stratified split to preserve class balance across train/validation/test.
+\end{frame}
+
+
+
+\begin{frame}{Preprocessing and Data Augmentation}
+\scriptsize
+
+\textbf{Preprocessing}
+\begin{itemize}
+\item Letterbox resize to $640\times640$ (aspect ratio preserved, padding=114)
+\item Bounding boxes scaled accordingly (YOLO format)
+\item Invalid / very small boxes filtered ($<5$ px)
+\end{itemize}
+
+\vspace{0.3em}
+
+\textbf{Training-time Augmentation (Ultralytics)}
+\begin{itemize}
+\item Geometric: rotation ($\pm10^\circ$), translation (0.1), scale (0.5), flips (H/V)
+\item Color: HSV augmentation (h=0.015, s=0.7, v=0.4)
+\item Advanced: Mosaic (1.0), MixUp (0.1), Random Erasing (0.1)
+\end{itemize}
+
+\vspace{0.3em}
+
+\textbf{Effective Data Expansion}
+\begin{itemize}
+\item Base training images: 16,650
+\item Augmentation is \textit{online} → virtually unlimited variations per epoch
+\item Improves robustness to scale, illumination, and viewpoint changes
+\end{itemize}
+
+\end{frame}
+
+% ── SLIDE: Evaluation Protocol ────────────────────────────────────────────
+\begin{frame}{Evaluation Protocol — Two Distinct Settings}
+\small
+\textbf{Why two protocols exist:}
+\begin{itemize}
+    \item Ultralytics \texttt{val()} and pycocotools use \textbf{different AP interpolation} — numbers are not comparable across them
+    \item All final paper numbers use the \textbf{unified protocol only}
+\end{itemize}
+
+\vspace{0.5em}
+\begin{table}
+\centering\scriptsize
+\begin{tabular}{lll}
+\toprule
+\textbf{Setting} & \textbf{Default (diagnostic only)} & \textbf{Unified (all final results)} \\
+\midrule
+Tool & Ultralytics \texttt{val()} & pycocotools COCOeval \\
+imgsz & 640 & 768 \\
+TTA & No & Yes (3 scales + H-flip) \\
+Split & Val & \textbf{Test} \\
+Purpose & Architecture search & \textbf{All reported tables} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.3em}
+\small
+\textbf{Key rule:} Every individual model and every ensemble method is evaluated with the \textbf{identical unified protocol} — no mixing.
+\end{frame}
+
+% ── SLIDE: YOLO11m Injection Points ──────────────────────────────────────
+\begin{frame}{YOLO11m Architecture and Injection Points}
+\small
+\textbf{What ``surgical injection'' means:}
+\begin{itemize}
+    \item We take the pretrained YOLO11m checkpoint and \textbf{insert a new module} at one or more layers
+    \item The module is wrapped with a \textbf{ReZero gate}: $Y = X + \text{clip}(\alpha, 0, 0.5) \cdot M(X)$
+    \item $\alpha$ starts near 0 — the model is barely perturbed at epoch 1 and learns how much to use the new module
+\end{itemize}
+
+\vspace{0.3em}
+\begin{table}
+\centering\scriptsize
+\begin{tabular}{lccc}
+\toprule
+\textbf{Layer} & \textbf{Module Injected} & \textbf{Feature Map (640px)} & \textbf{Role in network} \\
+\midrule
+10 & HyperPatch & $B\times256\times40\times40$ & Backbone bottleneck \\
+16 & DyHead, OSPA & $B\times256\times40\times40$ & Neck P3 \\
+19 & DyHead, OSPA & $B\times512\times20\times20$ & Neck P4 \\
+22 & DyHead        & $B\times512\times10\times10$ & Neck P5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\vspace{0.2em}
+\scriptsize All modules share the same ReZero gating with $\alpha_\text{init}=0.01$, $\alpha_\text{max}=0.50$ to prevent catastrophic interference with pretrained weights.
+\end{frame}
+
+% ── SLIDE: Architecture figure ────────────────────────────────────────────
+\begin{frame}{YOLO11m with Injection Points — Schematic}
+\centering
+\includegraphics[width=0.92\linewidth,height=0.75\textheight,keepaspectratio]{Figures/figure2.png}
+\end{frame}
+
+% ── SLIDE: DyHead diagram ─────────────────────────────────────────────────
+\begin{frame}{GatedDyHead — Module Diagram}
+\centering
+\includegraphics[width=\linewidth,height=0.80\textheight,keepaspectratio]{Figures/figure4.png}
+\end{frame}
+
+% ── SLIDE: DyHead explanation ─────────────────────────────────────────────
+
+
+% ╔══════════════════════════════════════════════════════════════════╗
+% ║   GATEDDYHEAD — COMPLETE MULTI-SLIDE EXPLANATION               ║
+% ║   Replace your two existing DyHead slides with these.           ║
+% ║   Keep your \begin{frame}{GatedDyHead — Module Diagram} slide   ║
+% ║   first, then drop these immediately after.                     ║
+% ╚══════════════════════════════════════════════════════════════════╝
+
+% ──────────────────────────────────────────────────────────────────
+% SLIDE A: Why do we need DyHead at all?
+% ──────────────────────────────────────────────────────────────────
+\begin{frame}{GatedDyHead — Motivation}
+
+\textbf{Problem: standard YOLO necks treat every feature equally}
+
+\vspace{0.6em}
+\begin{itemize}
+    \item Each neck layer applies the same fixed weights to every channel,
+          every spatial location, and every detection task
+    \vspace{0.4em}
+    \item Road damage classes are morphologically very different —
+          a thin crack (D00) and a wide pothole (D40) need
+          completely different feature emphasis
+    \vspace{0.4em}
+    \item A single fixed weight set cannot be optimal for all four
+          damage classes simultaneously
+\end{itemize}
+
+\vspace{0.8em}
+\textbf{Solution: three sequential learned attention filters}
+
+\vspace{0.4em}
+\begin{columns}[T]
+\column{0.32\textwidth}
+\centering
+\textcolor{orange}{\Large\textbf{①}}\\[4pt]
+\textbf{Scale attention}\\
+\small\textit{Which channels matter?}
+
+\column{0.32\textwidth}
+\centering
+\textcolor{violet}{\Large\textbf{②}}\\[4pt]
+\textbf{Spatial attention}\\
+\small\textit{Where in the image?}
+
+\column{0.32\textwidth}
+\centering
+\textcolor{red}{\Large\textbf{③}}\\[4pt]
+\textbf{Task attention}\\
+\small\textit{Which features help detection?}
+\end{columns}
+
+\end{frame}
+
+% ──────────────────────────────────────────────────────────────────
+% SLIDE B: Where DyHead is injected
+% ──────────────────────────────────────────────────────────────────
+\begin{frame}{GatedDyHead — Injection Points in YOLO11m}
+
+\textbf{Three neck layers receive a GatedDyHead block each:}
+
+\vspace{0.7em}
+\begin{center}
+\renewcommand{\arraystretch}{1.6}
+\begin{tabular}{ccccl}
+\toprule
+\textbf{Layer} & \textbf{Neck scale} & \textbf{Channels} & \textbf{Spatial size} & \textbf{Detects} \\
+\midrule
+16 & P3 & 256 & $40\times40$ & Small objects (thin cracks) \\
+19 & P4 & 512 & $20\times20$ & Medium objects (alligator) \\
+22 & P5 & 512 & $10\times10$ & Large objects (potholes) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.7em}
+\begin{itemize}
+    \item All three scales are augmented so DyHead can re-weight features
+          at \textbf{every level of the feature pyramid}
+    \vspace{0.4em}
+    \item Each layer gets its own independent DyHead block —
+          three separate sets of weights, one per scale
+    \vspace{0.4em}
+    \item Total parameters added: $\approx$\,655\,K
+          out of 20.7\,M total ($+3.2\%$)
+\end{itemize}
+
+\end{frame}
+% ══════════════════════════════════════════════════════════════════
+%  GATEDDYHEAD — SLIDES C onward (replace your overflowing slides)
+%  Slides A and B from previous version are fine — keep those.
+% ══════════════════════════════════════════════════════════════════
+
+% ── SLIDE C: Scale Attention — What it does ───────────────────────
+\begin{frame}{GatedDyHead — Step ① Scale-Aware Attention}
+
+\textit{``Which feature channels are most informative for road damage?''}
+
+\vspace{0.8em}
+\textbf{Two pooling paths run in parallel on the input $B\times256\times40\times40$:}
+
+\vspace{0.5em}
+\begin{itemize}
+    \item \textbf{Global Avg-Pool} captures the mean activation per channel\\[2pt]
+          \hspace{1em}$B\times256\times40\times40 \;\to\; B\times256\times1\times1$
+    \vspace{0.5em}
+    \item \textbf{Global Max-Pool} captures the peak activation per channel\\[2pt]
+          \hspace{1em}$B\times256\times40\times40 \;\to\; B\times256\times1\times1$
+\end{itemize}
+
+\vspace{0.7em}
+\textbf{Both paths share the same FC bottleneck:}
+$$256 \;\xrightarrow{\text{Conv}_{1\times1}}\; 64 \;\xrightarrow{\text{ReLU}}\; 64 \;\xrightarrow{\text{Conv}_{1\times1}}\; 256$$
+
+\vspace{0.5em}
+\textit{Using both avg and max gives richer statistics: avg captures what is generally active, max captures where strong local peaks exist.}
+
+\end{frame}
+
+% ── SLIDE C2: Scale Attention — Gate and output ───────────────────
+\begin{frame}{GatedDyHead — Step ① Scale-Aware Attention (cont.)}
+
+\textbf{After the bottleneck, outputs are summed and gated:}
+$$\mathbf{s} = \text{Hardsigmoid}\!\bigl(\text{FC}(\bar{x}_{\text{avg}}) + \text{FC}(\hat{x}_{\text{max}})\bigr) \;\in\; (0,1)^{256}$$
+
+\vspace{0.7em}
+\textbf{Channel-wise multiplication, broadcast over H and W:}
+$$\mathbf{X}_{\text{scale}} = \mathbf{X} \odot \mathbf{s}$$
+
+\vspace{0.4em}
+\hspace{2em} Input:  $B\times256\times40\times40$\\[4pt]
+\hspace{2em} Output: $B\times256\times40\times40$ \quad \textit{(shape unchanged)}
+
+\vspace{0.8em}
+\textbf{What this achieves:}
+\begin{itemize}
+    \item Channels that encode crack-like patterns are \textbf{amplified}
+    \item Channels carrying irrelevant background texture are \textbf{suppressed}
+    \item Total parameters added at Layer 16: \quad $2\times(256\times64 + 64\times256) = 65{,}536$
+\end{itemize}
+
+\end{frame}
+
+% ── SLIDE D: Spatial Attention — What it does ─────────────────────
+\begin{frame}{GatedDyHead — Step ② Spatial-Aware Attention}
+
+\textit{``Which spatial regions of the feature map contain road damage?''}
+
+\vspace{0.8em}
+\textbf{Input from Step ①:} $\;\mathbf{X}_{\text{scale}} \in \mathbb{R}^{B\times256\times40\times40}$
+
+\vspace{0.7em}
+\textbf{Depthwise convolution with large kernel:}
+\begin{itemize}
+    \item Kernel $7\times7$, padding $=3$ — spatial size is preserved
+    \item \textbf{Depthwise} means each channel is filtered independently — no mixing between channels
+    \item Parameters: $256 \times 7 \times 7 = 12{,}544$ weights
+\end{itemize}
+
+\vspace{0.7em}
+\textbf{Batch norm, Hardsigmoid, then multiply:}
+$$\mathbf{a} = \text{Hardsigmoid}\!\bigl(\text{BN}(\text{DWConv}_{7\times7}(\mathbf{X}_{\text{scale}}))\bigr)$$
+$$\mathbf{X}_{\text{spatial}} = \mathbf{X}_{\text{scale}} \odot \mathbf{a}
+\qquad B\times256\times40\times40 \;\text{(shape unchanged)}$$
+
+\end{frame}
+
+% ── SLIDE D2: Spatial Attention — Why depthwise ───────────────────
+\begin{frame}{GatedDyHead — Step ② Why Depthwise and Why $7\times7$?}
+
+\textbf{Why $7\times7$?}
+\begin{itemize}
+    \item At the $40\times40$ feature scale, $7\times7$ covers $\approx 3\%$ of the map
+    \item Large enough to see the \textbf{extent of a crack segment}, but still local
+    \item A $3\times3$ kernel would be too small to capture directional crack structure
+\end{itemize}
+
+\vspace{0.8em}
+\textbf{Why depthwise (not standard convolution)?}
+\begin{itemize}
+    \item Each channel builds its own independent spatial attention map
+    \item A channel encoding \textbf{horizontal cracks} can attend to horizontal regions
+    \item A channel encoding \textbf{compact potholes} can attend to blob-shaped regions
+    \item Standard conv would mix all channels together — losing this per-direction specialisation
+\end{itemize}
+
+\vspace{0.6em}
+\textit{After Step ②: spatial locations with crack or pothole texture receive higher weight. Channel information from Step ① is fully preserved.}
+
+\end{frame}
+
+% ── SLIDE E: Task Attention ────────────────────────────────────────
+\begin{frame}{GatedDyHead — Step ③ Task-Aware Attention}
+
+\textit{``Which features matter specifically for the detection task?''}
+
+\vspace{0.6em}
+\textbf{Input from Step ②:} $\;\mathbf{X}_{\text{spatial}} \in \mathbb{R}^{B\times256\times40\times40}$
+
+\vspace{0.5em}
+\textbf{Step 1 — Collapse spatial dimensions:}
+$$B\times256\times40\times40 \;\xrightarrow{\text{GAP}}\; B\times256$$
+
+\vspace{0.4em}
+\textbf{Step 2 — Learned FC bottleneck:}
+$$B\times256 \;\xrightarrow{\mathbf{W}_1}\; B\times64 \;\xrightarrow{\text{ReLU}}\; B\times64 \;\xrightarrow{\mathbf{W}_2}\; B\times256$$
+
+\vspace{0.4em}
+\textbf{Step 3 — Sigmoid gate and multiply:}
+$$\mathbf{t} = \text{Sigmoid}(\cdot) \;\in\; (0,1)^{B\times256}$$
+$$\mathbf{X}_{\text{task}} = \mathbf{X}_{\text{spatial}} \odot \mathbf{t}.\text{view}(B,256,1,1)$$
+
+\vspace{0.4em}
+\textbf{Output of full DyHeadBlock:} $\;\mathbf{X}_{\text{block}} \in \mathbb{R}^{B\times256\times40\times40}$
+
+\end{frame}
+
+% ── SLIDE E2: Task Attention — how it differs from Scale ──────────
+\begin{frame}{GatedDyHead — Step ③ How Is This Different from Step ①?}
+
+\begin{columns}[T]
+\column{0.48\textwidth}
+\textbf{Step ① — Scale attention}
+\begin{itemize}
+    \item Uses \textbf{fixed operations}: avg-pool and max-pool
+    \item The recalibration comes from the \emph{statistics of the activations}
+    \item No learned weights inside the gate itself
+    \item Fast, parameter-light
+\end{itemize}
+
+\column{0.50\textwidth}
+\textbf{Step ③ — Task attention}
+\begin{itemize}
+    \item Uses \textbf{learned weights} $\mathbf{W}_1$, $\mathbf{W}_2$
+    \item Trained end-to-end from the \emph{detection loss}
+    \item Learns what the \textbf{detector specifically needs} — not just what is statistically active
+    \item More expressive, slightly more parameters
+\end{itemize}
+\end{columns}
+
+\vspace{0.8em}
+\begin{block}{Together: three complementary views}
+Scale ① asks \textit{``what?''} \quad Spatial ② asks \textit{``where?''} \quad Task ③ asks \textit{``for what purpose?''}\\[4pt]
+Each stage refines the feature map one step further before the neck output is passed to the detection head.
+\end{block}
+
+\end{frame}
+
+% ── SLIDE F: The ReZero Gate ───────────────────────────────────────
+\begin{frame}{GatedDyHead — The ReZero Gate}
+
+\textbf{Complete GatedDyHead formula:}
+$$\tilde{f}_\ell(\mathbf{X}) = \mathbf{X} \;+\; \underbrace{\mathrm{clip}(\alpha_\ell,\;0,\;0.5)}_{\text{scalar gate}} \;\cdot\; \underbrace{\mathrm{DyHeadBlock}(\mathbf{X})}_{\text{Steps ①②③}}$$
+
+\vspace{0.7em}
+\textbf{How it works:}
+\begin{itemize}
+    \item $\alpha_\ell$ is a single scalar per layer, initialised at $\mathbf{0.10}$
+    \vspace{0.3em}
+    \item At epoch 0 the block contributes only $\sim$10\% of its output\\
+          — the fully-pretrained baseline weights are barely perturbed
+    \vspace{0.3em}
+    \item Gradients freely adjust $\alpha_\ell$ up or down during fine-tuning
+    \vspace{0.3em}
+    \item Hard-clamped to $[0,\;0.5]$ — the residual $\mathbf{X}$ always dominates
+\end{itemize}
+
+\vspace{0.5em}
+\textit{This is the ReZero principle: start with zero contribution, let the loss decide how much to include.}
+
+\end{frame}
+
+% ── SLIDE F2: Learned gate values ─────────────────────────────────
+\begin{frame}{GatedDyHead — Learned Gate Values After Training}
+
+\textbf{Gate values $\alpha_\ell$ after 40 epochs of fine-tuning:}
+
+\vspace{0.6em}
+\begin{center}
+\renewcommand{\arraystretch}{1.8}
+\begin{tabular}{cccc}
+\toprule
+\textbf{Layer} & \textbf{Neck scale} & \textbf{$\alpha_\ell$} & \textbf{\% of max (0.50)} \\
+\midrule
+16 & P3 — small objects  & 0.092 & 18.4\% \\
+19 & P4 — medium objects & 0.097 & 19.4\% \\
+22 & P5 — large objects  & 0.100 & 20.0\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.8em}
+\textbf{What these values tell us:}
+\begin{itemize}
+    \item All three layers converged to $\approx 20\%$ of maximum
+    \item The attention is genuinely contributing — if it were useless, $\alpha$ would decay toward zero
+    \item Pretrained features still carry the majority ($\sim$80\%) of the signal — safe injection confirmed
+\end{itemize}
+
+\end{frame}
+
+% ── SLIDE G: Results and ensemble value ───────────────────────────
+\begin{frame}{GatedDyHead — Results and Ensemble Contribution}
+
+\begin{columns}[T]
+\column{0.46\textwidth}
+
+\textbf{Solo performance (test set):}
+\vspace{0.4em}
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{lcc}
+\toprule
+Model & mAP@50 & $\Delta$ \\
+\midrule
+Baseline & 64.11\% & --- \\
++DyHead  & 63.87\% & \textcolor{red}{$-0.24\%$} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.6em}
+\textbf{Why it drops slightly:}
+\begin{itemize}\small
+    \item Attention weights start random on a converged detector
+    \item 40 epochs is not enough for them to fully re-train
+    \item Gate $\alpha\approx0.09$ — only 20\% contribution reached
+\end{itemize}
+
+\column{0.52\textwidth}
+
+\textbf{Why it still matters for the ensemble:}
+\begin{itemize}\small
+    \item Global correlation with baseline: $r = 0.995$
+    \vspace{0.3em}
+    \item On the hardest 20\% of images per class, DyHead diverges — it recovers \textbf{alligator cracks (D20)} the baseline misses
+    \vspace{0.3em}
+    \item S23 WBF assigns DyHead \textbf{weight 1.50 on D20} — highest of any source
+\end{itemize}
+
+\vspace{0.5em}
+\begin{block}{Ablation}
+\small Remove DyHead from S23 $\Rightarrow$ mAP@50 drops $-0.31\%$ on val.\\
+Prediction diversity is real even when the solo number is not.
+\end{block}
+
+\end{columns}
+\end{frame}
+
+
+
+% ── SLIDE: HyperPatch diagram ─────────────────────────────────────────────
+\begin{frame}{GatedHyperPatch-L10 — Module Diagram}
+\centering
+\includegraphics[width=\linewidth,height=0.70\textheight,keepaspectratio]{Figures/figure5.png}
+\end{frame}
+% ══════════════════════════════════════════════════════════════════
+%  GATEDHYPERPATCH-L10 — COMPLETE MULTI-SLIDE EXPLANATION
+%  Keep your existing Module Diagram slide first, then add these.
+%  Replace your single "What It Does and Why" slide with all of these.
+% ══════════════════════════════════════════════════════════════════
+
+% ── SLIDE A: Motivation ───────────────────────────────────────────
+\begin{frame}{GatedHyperPatch-L10 — Motivation}
+
+\textit{Why replace standard attention with hyperbolic attention?}
+
+\vspace{0.7em}
+\textbf{Road crack structure is inherently hierarchical:}
+\begin{itemize}
+    \item A crack starts as a single line, then \textbf{branches} into sub-cracks
+    \item Sub-cracks branch further — this is a \textbf{tree structure}
+    \item Euclidean space represents all distances equally — it cannot efficiently encode trees
+\end{itemize}
+
+\vspace{0.7em}
+\textbf{Hyperbolic space is the natural fit for trees:}
+\begin{itemize}
+    \item In hyperbolic geometry, the \textbf{volume grows exponentially} with radius
+    \item This mirrors how the number of nodes grows exponentially with tree depth
+    \item Hierarchical relationships that need many Euclidean dimensions can be
+          represented in \textbf{just 2–3 hyperbolic dimensions}
+\end{itemize}
+
+\vspace{0.5em}
+\textit{Intuition: Euclidean attention asks ``how similar are these patches?'' —
+Hyperbolic attention asks ``how far apart are these patches in tree-structure space?''}
+
+\end{frame}
+
+% ── SLIDE B: Injection point and patchify ─────────────────────────
+\begin{frame}{GatedHyperPatch-L10 — Injection Point and Patchify}
+
+\textbf{Injected at Layer 10 (C2PSA backbone bottleneck):}
+\begin{itemize}
+    \item Input shape: $B \times 256 \times 40 \times 40$ \quad (at $S=640$)
+    \item Deepest compact bottleneck before spatial upsampling begins in the neck
+\end{itemize}
+
+\vspace{0.7em}
+\textbf{Step 1 — Preprocessing:}
+$$B\times256\times40\times40
+  \;\xrightarrow{\text{DWConv}_{3\times3}}\;
+  \;\xrightarrow{\text{PWConv}\;256\to128}\;
+  \;\xrightarrow{\text{BN}\to\text{GELU}}\;
+  B\times128\times40\times40$$
+
+\vspace{0.7em}
+\textbf{Step 2 — Patchify (patch size $p=4$):}
+\begin{itemize}
+    \item The $40\times40$ feature map is divided into a \textbf{grid of $10\times10$ patches}
+    \item Each patch of size $4\times4$ is average-pooled into a single token vector
+    \item Result: $\mathbf{T} \in \mathbb{R}^{B \times 100 \times 128}$ \quad (100 tokens, 128-dim each)
+\end{itemize}
+
+\vspace{0.4em}
+\textit{Why patchify? Computing attention over all $1600$ spatial positions would be $O(1600^2)$. Patchifying reduces this to $O(100^2)$ — a 256$\times$ reduction in cost.}
+
+\end{frame}
+
+% ── SLIDE C: Projecting into the Poincaré ball ────────────────────
+\begin{frame}{GatedHyperPatch-L10 — The Poincaré Ball}
+
+\textbf{What is the Poincaré ball?}
+\begin{itemize}
+    \item A model of hyperbolic space — all points live \textbf{inside a unit ball}
+    \item Points near the centre are like tree roots; points near the edge are like leaves
+    \item Distances near the edge grow very fast — the ball has ``infinite'' effective radius
+\end{itemize}
+
+\vspace{0.7em}
+\textbf{Step 3 — Project Q and K tokens into the ball:}
+
+Each token $\mathbf{q}_i \in \mathbb{R}^{128}$ is linearly projected then clipped to stay inside the ball:
+$$\mathbf{q}_i^H = \text{proj}_{\mathcal{B}}\!\left(\frac{\mathbf{q}_i}{\sqrt{d}}\;;\;c\right),
+\qquad \frac{1}{\sqrt{c}} \text{ is the ball radius}$$
+
+\vspace{0.5em}
+\textbf{Learnable curvature $c \in [0.1,\; 5.0]$:}
+\begin{itemize}
+    \item Small $c$ $\Rightarrow$ nearly flat space (close to Euclidean)
+    \item Large $c$ $\Rightarrow$ strongly curved space (deep hierarchy)
+    \item The model learns the right curvature from data
+\end{itemize}
+
+\end{frame}
+
+% ── SLIDE D: Poincaré distance and attention weights ──────────────
+\begin{frame}{GatedHyperPatch-L10 — Hyperbolic Attention Weights}
+
+\textbf{Step 4 — Compute Poincaré distance between every pair of projected tokens:}
+
+$$d_H(\mathbf{u},\mathbf{v}) = \cosh^{-1}\!\left(1 + \frac{2c\,\|\mathbf{u}-\mathbf{v}\|^2}{(1-c\|\mathbf{u}\|^2)(1-c\|\mathbf{v}\|^2)}\right)$$
+
+\vspace{0.5em}
+\begin{itemize}
+    \item Unlike dot-product attention which measures \textit{similarity}, this measures \textit{geodesic distance}
+    \item \textbf{Closer patches} (more related in tree structure) $\Rightarrow$ smaller distance $\Rightarrow$ higher attention weight
+\end{itemize}
+
+\vspace{0.7em}
+\textbf{Step 5 — Apply local window mask, then softmax:}
+$$A_{ij} = \text{softmax}_j\!\left(\frac{-d_H(\mathbf{q}_i^H,\mathbf{k}_j^H)}{\tau} + M_{ij}\right)$$
+
+\begin{itemize}
+    \item $\tau$ is a \textbf{learnable temperature} $\in [0.05, 2.0]$ — controls attention sharpness
+    \item $M_{ij} = 0$ if patch $j$ is within the $3\times3$ window of patch $i$, else $-\infty$
+\end{itemize}
+
+\end{frame}
+
+% ── SLIDE E: Local window mask ────────────────────────────────────
+\begin{frame}{GatedHyperPatch-L10 — Why a Local Window Mask?}
+
+\textbf{Without the mask: global attention over all 100 tokens}
+\begin{itemize}
+    \item Every patch attends to every other patch — attention is highly diffuse
+    \item Random Q/K initialisations on pretrained features produce near-uniform attention
+    \item This is exactly the ``uniform attention collapse'' failure seen in our ablations
+\end{itemize}
+
+\vspace{0.7em}
+\textbf{With window=$3$: each patch only attends to its $3\times3$ neighbourhood}
+\begin{itemize}
+    \item Maximum 9 neighbours per query — attention is forced to be \textbf{local and focused}
+    \item A crack in one region cannot ``distract'' attention across the entire image
+    \item Reduces effective sequence length from 100 to 9 per query
+\end{itemize}
+
+\vspace{0.7em}
+\textbf{Result:} Attention entropy drops from $\sim$1.0 (uniform) to $\sim$0.40 with the window mask — the module is actually learning to distinguish relevant patches.
+
+\end{frame}
+
+% ── SLIDE F: Unpatchify and gate ──────────────────────────────────
+\begin{frame}{GatedHyperPatch-L10 — Unpatchify and ReZero Gate}
+
+\textbf{Step 6 — Aggregate values and unpatchify:}
+$$\mathbf{Z} = \mathbf{A}\mathbf{V} \;\in\; \mathbb{R}^{B\times100\times128}$$
+$$\text{Unpatchify}(\mathbf{Z}) \;\xrightarrow{\text{PWConv}\;128\to256\;\to\;\text{BN}}\; B\times256\times40\times40$$
+
+\vspace{0.7em}
+\textbf{Step 7 — ReZero residual gate:}
+$$\tilde{f}_{10}(\mathbf{X}) = \mathbf{X} + \underbrace{0.5\cdot\sigma(\alpha_{\text{raw}})}_{\text{gate}\;g} \cdot \text{HyperPatch}(f_{10}(\mathbf{X}))$$
+
+\begin{itemize}
+    \item Gate $g$ initialised at $0.5\cdot\sigma(0.01) \approx 0.25$ — starts near zero contribution
+    \item Range: $g \in (0,\; 0.5)$ — the pretrained features always dominate
+\end{itemize}
+
+\vspace{0.5em}
+\textbf{Learned gate value after training:}
+\begin{center}
+$\alpha_{\text{raw}} \to g \approx 0.010$ \quad (2\% of maximum)
+\end{center}
+
+\textit{The small gate value reflects that 40 epochs of fine-tuning was not enough for hyperbolic Q/K projections to fully converge — see Abstraction Principle.}
+
+\end{frame}
+
+% ── SLIDE G: The Abstraction Principle ───────────────────────────
+\begin{frame}{GatedHyperPatch-L10 — Why Layer 10? The Abstraction Principle}
+
+\textbf{We tested HyperPatch injection at four different layers:}
+
+\vspace{0.5em}
+\begin{center}
+\renewcommand{\arraystretch}{1.6}
+\begin{tabular}{cccc}
+\toprule
+\textbf{Layer} & \textbf{Resolution} & \textbf{Tokens} & \textbf{mAP@50:95} \\
+\midrule
+16 & $80\times80$ & 6{,}400 & 31.62\% \quad\textcolor{red}{worst} \\
+13 & $40\times40$ & 1{,}600 & 31.97\% \\
+22 & $20\times20$ &    400  & 32.45\% \\
+10 & $20\times20$ &    400  & \textbf{32.46\%} \quad\textcolor{green!50!black}{best} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.6em}
+\textbf{Counter-intuitive finding — higher resolution performs \textit{worse}:}
+\begin{itemize}
+    \item Layer 16 has 16$\times$ more tokens than Layer 10 but performs worst
+    \item More tokens $\Rightarrow$ more diffuse attention $\Rightarrow$ harder to learn from
+    \item Hyperbolic geometry works best on \textbf{abstract, compact, semantically rich} features — not raw spatial maps
+\end{itemize}
+
+\end{frame}
+
+% ── SLIDE H: Results and ensemble value ───────────────────────────
+\begin{frame}{GatedHyperPatch-L10 — Results and Ensemble Contribution}
+
+\begin{columns}[T]
+\column{0.46\textwidth}
+
+\textbf{Solo performance (test set):}
+\vspace{0.4em}
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{lcc}
+\toprule
+Model & mAP@50 & $\Delta$ \\
+\midrule
+Baseline   & 64.11\% & --- \\
++HyperPatch & 62.82\% & \textcolor{red}{$-1.29\%$} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.5em}
+\textbf{Why it drops:}
+\begin{itemize}\small
+    \item Hyperbolic Q/K projections start random on pretrained features
+    \item Gate converges to only $g \approx 0.01$ — 2\% contribution
+    \item 40 epochs insufficient to fully specialise the projections
+\end{itemize}
+
+\column{0.52\textwidth}
+
+\textbf{Why it still matters for the ensemble:}
+\begin{itemize}\small
+    \item HyperPatch has the \textbf{highest recall} among all individual models on D00 (longitudinal cracks)
+    \vspace{0.3em}
+    \item Hyperbolic attention shifts the prediction distribution differently from all other models — genuine complementarity
+    \vspace{0.3em}
+    \item Receives \textbf{weight 1.50 for D40 (potholes)} in S23 — its compact-shape prior helps pothole detection
+\end{itemize}
+
+\vspace{0.4em}
+\begin{block}{Ablation}
+\small Remove HyperPatch from S23 $\Rightarrow$ D40 AP@50 drops on validation.\\
+Its contribution is in recall, not precision.
+\end{block}
+
+\end{columns}
+\end{frame}
+% -------------------------------------
+
+
+% ── SLIDE: CrackSurgeon diagram ────────────────────────────────────────────
+\begin{frame}{CrackSurgeon OSPA — Module Diagram}
+\centering
+\includegraphics[width=0.92\linewidth,height=0.70\textheight,keepaspectratio]{Figures/figure6.png}
+\end{frame}
+% ══════════════════════════════════════════════════════════════════
+%  CRACKSURGEON OSPA — COMPLETE MULTI-SLIDE EXPLANATION
+%  Keep your Module Diagram slide first, then add these.
+%  Replace your single "What It Does and Why" slide with all of these.
+% ══════════════════════════════════════════════════════════════════
+
+% ── SLIDE A: Motivation ───────────────────────────────────────────
+\begin{frame}{CrackSurgeon OSPA — Motivation}
+
+\textit{Why design an attention module specifically around crack geometry?}
+
+\vspace{0.7em}
+\textbf{The core problem:}
+\begin{itemize}
+    \item Standard neck feature maps have no built-in awareness of crack \textbf{direction} or \textbf{orientation}
+    \item A longitudinal crack (D00) runs horizontally — it has strong horizontal context
+    \item A transverse crack (D10) runs vertically — it has strong vertical context
+    \item Alligator cracks (D20) branch diagonally — diagonal context matters
+\end{itemize}
+
+\vspace{0.7em}
+\textbf{The idea behind OSPA:}
+\begin{itemize}
+    \item Build four \textbf{directional context maps} — one per crack orientation
+    \item Let the network \textbf{learn which direction matters most} for each detection
+    \item Use a \textbf{multiplicative gate} so the attention only modulates the existing features
+\end{itemize}
+
+\vspace{0.5em}
+\textit{Key advantage over DyHead and HyperPatch: no learned Q/K projections — no cold-start problem.}
+
+\end{frame}
+
+% ── SLIDE B: Injection points ─────────────────────────────────────
+\begin{frame}{CrackSurgeon OSPA — Injection Points}
+
+\textbf{Two neck layers receive a NeckOSPAWrapper each:}
+
+\vspace{0.6em}
+\begin{center}
+\renewcommand{\arraystretch}{1.7}
+\begin{tabular}{cccc}
+\toprule
+\textbf{Layer} & \textbf{Channels} & \textbf{Spatial size} & \textbf{Neck scale} \\
+\midrule
+16 & 256 & $40\times40$ & P3 — small objects \\
+19 & 512 & $20\times20$ & P4 — medium objects \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.7em}
+\textbf{How the wrapper works:}
+$$\tilde{f}_\ell(\mathbf{X}) = f_\ell(\mathbf{X}) \;+\; g_\ell \cdot \text{OSPA}(f_\ell(\mathbf{X}))$$
+
+\begin{itemize}
+    \item $f_\ell(\mathbf{X})$ is the original neck layer output — passed through unchanged
+    \item $\text{OSPA}(\cdot)$ computes the oriented attention refinement
+    \item $g_\ell$ is the ReZero gate — initialised so OSPA starts near zero contribution
+\end{itemize}
+
+\vspace{0.4em}
+
+\end{frame}
+
+% ── SLIDE C: Step 1 — Preprocessing ──────────────────────────────
+\begin{frame}{CrackSurgeon OSPA — Step ① Preprocessing}
+
+\textbf{Input (shown for Layer 16):}
+$$\mathbf{X} \in \mathbb{R}^{B\times256\times40\times40}$$
+
+\vspace{0.6em}
+\textbf{Preprocessing block:}
+$$\mathbf{X} \;\xrightarrow{\text{Conv}_{1\times1}} \;\xrightarrow{\text{BN}} \;\xrightarrow{\text{SiLU}}\; \tilde{\mathbf{X}} \;\in\; \mathbb{R}^{B\times256\times40\times40}$$
+
+\vspace{0.5em}
+\begin{itemize}
+    \item $\text{Conv}_{1\times1}$ mixes channel information before directional pooling
+    \item BN normalises activations across the batch
+    \item \textbf{SiLU} (Sigmoid-weighted Linear Unit) — smoother than ReLU, same shape as YOLO's existing activations
+\end{itemize}
+
+\vspace{0.7em}
+\textbf{Output $\tilde{\mathbf{X}}$} is then split into four parallel directional branches simultaneously.
+
+\vspace{0.4em}
+\textit{Shape unchanged: $B\times256\times40\times40$}
+
+\end{frame}
+
+% ── SLIDE D: Step 2 — Four directional branches ───────────────────
+\begin{frame}{CrackSurgeon OSPA — Step ② Four Directional Context Maps}
+
+\textbf{From $\tilde{\mathbf{X}} \in \mathbb{R}^{B\times256\times40\times40}$, four context maps are computed in parallel:}
+
+\vspace{0.6em}
+\begin{enumerate}\setlength\itemsep{0.5em}
+    \item \textbf{Horizontal} $C_H$ — average pool over the width dimension\\
+          $\tilde{\mathbf{X}}.\text{mean}(\dim=3,\;\text{keepdim}=\text{True})$, then expand back to $B\times256\times40\times40$
+
+    \item \textbf{Vertical} $C_V$ — average pool over the height dimension\\
+          $\tilde{\mathbf{X}}.\text{mean}(\dim=2,\;\text{keepdim}=\text{True})$, then expand back to $B\times256\times40\times40$
+
+    \item \textbf{Diagonal} $C_{D1}$ — depthwise conv with $9\times9$ diagonal kernel $\mathbf{K}{\nearrow}$\\
+          Identity matrix of size $9\times9$, normalised, applied depthwise
+
+    \item \textbf{Anti-diagonal} $C_{D2}$ — depthwise conv with $9\times9$ anti-diagonal kernel $\mathbf{K}{\searrow}$\\
+          Flipped identity matrix of size $9\times9$, normalised, applied depthwise
+\end{enumerate}
+
+\vspace{0.4em}
+\textit{All four outputs have the same shape: $B\times256\times40\times40$}
+
+\end{frame}
+
+% ── SLIDE E: Why these four directions ────────────────────────────
+\begin{frame}{CrackSurgeon OSPA — Why These Four Directions?}
+
+\textbf{Each direction targets a specific crack morphology:}
+
+\vspace{0.5em}
+\begin{center}
+\renewcommand{\arraystretch}{1.7}
+\begin{tabular}{cll}
+\toprule
+\textbf{Direction} & \textbf{What it captures} & \textbf{Target class} \\
+\midrule
+Horizontal $\leftrightarrow$ & Long horizontal structure & D00 Longitudinal crack \\
+Vertical $\updownarrow$      & Long vertical structure  & D10 Transverse crack \\
+Diagonal $\nearrow$          & Branch at 45°            & D20 Alligator crack \\
+Anti-diagonal $\searrow$     & Branch at $-$45°         & D20 Alligator crack \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.6em}
+\textbf{Why $9\times9$ diagonal kernels?}
+\begin{itemize}
+    \item A $9\times9$ kernel covers $\approx 22\%$ of the $40\times40$ map — large enough to detect crack branch extents
+    \item The kernel is an identity matrix: it pools only along the exact diagonal direction
+\end{itemize}
+
+\end{frame}
+
+% ── SLIDE F: Step 3 — Learnable fusion ───────────────────────────
+\begin{frame}{CrackSurgeon OSPA — Step ③ Learnable Directional Fusion}
+
+\textbf{Four context maps are fused with learnable softmax weights:}
+
+\vspace{0.5em}
+\textbf{Learnable logits:} $\;\mathbf{w} = [w_H,\; w_V,\; w_{D1},\; w_{D2}] \in \mathbb{R}^4$
+\quad initialised at $\mathbf{0}$
+
+\vspace{0.4em}
+\textbf{Normalised weights:} $\;\bar{\mathbf{w}} = \text{softmax}(\mathbf{w})$
+
+\vspace{0.4em}
+\textbf{Fused context:}
+$$\mathbf{F} = \bar{w}_H \cdot C_H \;+\; \bar{w}_V \cdot C_V \;+\; \bar{w}_{D1} \cdot C_{D1} \;+\; \bar{w}_{D2} \cdot C_{D2}$$
+
+\vspace{0.6em}
+\textbf{Then: Conv $1\times1$ → BN → Sigmoid to produce the attention gate $\mathbf{A}$:}
+$$\mathbf{A} = \sigma(\text{BN}(\text{Conv}_{1\times1}(\mathbf{F}))) \;\in\; (0,1)^{B\times256\times40\times40}$$
+
+\vspace{0.5em}
+\textit{The softmax ensures the four directions always sum to 1 — the network learns how to redistribute emphasis across orientations.}
+
+\end{frame}
+
+% ── SLIDE G: Step 4 — Gate and residual ──────────────────────────
+\begin{frame}{CrackSurgeon OSPA — Step ④ Multiplicative Gate and Residual}
+
+\textbf{Multiplicative gating — attention map modulates the features:}
+$$\mathbf{Y} = \mathbf{X}_{\text{neck}} \;\odot\; \mathbf{A}$$
+
+\vspace{0.5em}
+\begin{itemize}
+    \item Spatial positions that align with a crack direction are \textbf{amplified}
+    \item Positions with no directional context are \textbf{suppressed toward zero}
+    \item Shape preserved: $B\times256\times40\times40$
+\end{itemize}
+
+\vspace{0.7em}
+\textbf{ReZero gate adds the attended features as a residual:}
+$$\tilde{f}_\ell(\mathbf{X}) = f_\ell(\mathbf{X}) \;+\; g_\ell \cdot \mathbf{Y}$$
+$$g_\ell = 0.35 \cdot \sigma(\gamma_\ell), \quad \gamma_\ell \;\text{init}\;{=}\;{-2.0} \;\Rightarrow\; g \approx 0.042$$
+
+\vspace{0.5em}
+\textbf{Learned gate values after 40 epochs:}
+\begin{center}
+Layer 16: $g \approx 0.052$ \qquad Layer 19: $g \approx 0.052$
+\end{center}
+
+\textit{Both gates converged to the same value — neither layer dominates.}
+
+\end{frame}
+
+% ── SLIDE H1: Overall Results ─────────────────────────────────────
+\begin{frame}{CrackSurgeon OSPA — Overall Performance}
+
+\textbf{Solo performance (RDD2022 test set):}
+\vspace{0.5em}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{lcc}
+\toprule
+Model & mAP@50 & $\Delta$ \\
+\midrule
+Baseline      & 64.11\% & --- \\
++CrackSurgeon & 64.38\% & \textcolor{green!50!black}{$+0.27\%$} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.6em}
+
+\textbf{Key Observation:}
+\begin{itemize}
+\item \textbf{CrackSurgeon is the only surgical variant that improves baseline performance.}
+\end{itemize}
+
+\vspace{0.5em}
+
+\textbf{Why it works:}
+\begin{itemize}
+\item \textbf{No cold-start problem} — fixed diagonal kernels work immediately with pretrained weights
+\item Avoids random Q/K projections that require long convergence
+\end{itemize}
+
+\end{frame}
+
+% ── SLIDE H2: Per-Class Gains ─────────────────────────────────────
+\begin{frame}{CrackSurgeon OSPA — Per-Class Analysis}
+
+\textbf{Per-class performance (RDD2022 test set):}
+\vspace{0.5em}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{lcc}
+\toprule
+Class & Baseline & +OSPA \\
+\midrule
+D00 & 64.70\% & 64.58\% \\
+D10 & 61.52\% & 61.37\% \\
+D20 & 73.37\% & \textbf{\textcolor{green!50!black}{74.07\%}} \\
+D40 & 56.83\% & \textbf{\textcolor{green!50!black}{57.52\%}} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.6em}
+
+\begin{block}{Why D20 improves the most}
+\small
+Alligator crack patterns exhibit strong diagonal branching.  
+The proposed \textbf{9×9 diagonal convolution kernels} align with these structures, enabling better feature extraction.
+\end{block}
+
+\end{frame}
+
+% ── SLIDE: WBF Strategy ───────────────────────────────────────────────────
+\begin{frame}{Class-wise WBF Strategy (S23)}
+\centering
+\includegraphics[width=0.92\linewidth,height=0.75\textheight,keepaspectratio]{Figures/figure7.png}
+\end{frame}
+% % ══════════════════════════════════════════════════════════════════
+%  CLASS-WISE WBF (S23) — FIXED SLIDES (no overflow)
+
+
+\begin{frame}{Class-wise WBF — Why Not Standard WBF?}
+
+\textbf{Standard WBF treats all classes identically.}
+
+\vspace{0.6em}
+\textbf{Problem: each damage type behaves differently}
+
+\vspace{0.5em}
+\begin{itemize}
+\item \textbf{D00 / D10} — thin linear cracks $\Rightarrow$ Baseline best
+\item \textbf{D20} — mesh-like cracks $\Rightarrow$ DyHead best
+\item \textbf{D40} — compact potholes $\Rightarrow$ HyperPatch best
+\end{itemize}
+
+\vspace{0.7em}
+\textbf{Solution:} Class-wise routing with separate weights and IoU thresholds.
+
+\end{frame}
+
+\begin{frame}{Class-wise WBF — Crack Classes (S23)}
+
+\small
+\begin{center}
+\renewcommand{\arraystretch}{1.6}
+\begin{tabular}{l l c}
+\toprule
+\textbf{Class} & \textbf{Sources (weights)} & \textbf{IoU} \\
+\midrule
+
+D00 / D10 &
+BL (1.50), DH (0.90) \\
+& HP (0.80), CS (1.00) &
+0.62 \\
+
+D20 &
+BL (1.00), \textbf{DH (1.50)} \\
+& HP (1.00), CS (0.85) &
+0.60 \\
+
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.5em}
+
+\begin{itemize}\small
+\item Baseline dominates thin cracks (D00/D10)
+\item DyHead dominates D20 (multi-scale mesh patterns)
+\item CrackSurgeon helps across all crack types
+\end{itemize}
+
+\end{frame}
+
+
+
+\begin{frame}{Class-wise WBF — Potholes (D40)}
+
+\small
+\begin{center}
+\renewcommand{\arraystretch}{1.6}
+\begin{tabular}{l l c}
+\toprule
+\textbf{Class} & \textbf{Sources (weights)} & \textbf{IoU} \\
+\midrule
+
+D40 &
+BL (1.00), DH (1.00) \\
+& \textbf{HP (1.50)} &
+0.55 \\
+
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.6em}
+
+\begin{itemize}\small
+\item HyperPatch best for compact blob structures
+\item CrackSurgeon excluded (hurts D40)
+\item Lower IoU → irregular box alignment
+\end{itemize}
+
+\end{frame}
+
+
+
+\begin{frame}{Skip-Box Threshold ($\sigma = 0.001$)}
+
+\textbf{WBF fuses boxes above threshold $\sigma$.}
+
+\vspace{0.6em}
+
+\textbf{Why $\sigma = 0.001$?}
+\begin{itemize}
+\item Thin cracks → low confidence predictions
+\item Higher threshold removes useful detections
+\item Lower $\sigma$ enables multi-model consensus
+\end{itemize}
+
+\vspace{0.6em}
+
+\textbf{Key Result:}
+\begin{itemize}
+\item $\sigma: 0.004 \rightarrow 0.001$
+\item \textbf{+1.16\% mAP gain} (largest improvement)
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}{S23 Selection (Ablation Study)}
+
+\small
+\begin{center}
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{l c c}
+\toprule
+\textbf{Config} & \textbf{mAP@50} & $\Delta$ \\
+\midrule
+
+S0  & 63.60\% & --- \\
+S5  & 64.42\% & +0.82\% \\
+S17 & 65.58\% & +1.98\% \\
+S18 & 65.77\% & +2.17\% \\
+
+\textbf{S23} & \textbf{65.87\%} & \textbf{+2.27\%} \\
+
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.5em}
+
+\begin{itemize}\small
+\item Biggest gain → lowering $\sigma$
+\item Next gain → adding CrackSurgeon to D20
+\end{itemize}
+
+\vspace{0.3em}
+\textit{Final test gain: +0.63\% mAP@50}
+
+\end{frame}
+
+% ── SLIDE: Recalibration diagram ──────────────────────────────────────────
+\begin{frame}{Post-fusion Recalibration — PMCNet and AMCRNet}
+\centering
+\includegraphics[width=0.92\linewidth,height=0.60\textheight,keepaspectratio]{Figures/figure8.png}
+
+\vspace{0.4em}
+\scriptsize
+Score blending: $s' = (1-\alpha)\,s_\text{WBF} + \alpha\,\hat{q}$, where $\hat{q} = P(\text{TP})$ predicted from box features.
+\end{frame}
+
+% ══════════════════════════════════════════════════════════════════
+%  POST-FUSION RECALIBRATION — PMCNET AND AMCRNET
+%  Keep your figure8 diagram slide first, then add these.
+%  Replace your single comparison slide with all of these.
+% ══════════════════════════════════════════════════════════════════
+
+% ── SLIDE A: Why recalibration is needed ─────────────────────────
+\begin{frame}{Post-Fusion Recalibration — Why Is It Needed?}
+
+\textbf{After WBF fusion, the merged box list has a problem:}
+
+\vspace{0.7em}
+\begin{itemize}
+    \setlength\itemsep{0.6em}
+    \item We deliberately set $\sigma = 0.001$ — this admits many \textbf{low-confidence boxes}
+    \item Some are true positives that consensus elevated; many are still noise
+    \item The raw WBF score is not a reliable signal for which boxes are actually correct
+\end{itemize}
+
+\vspace{0.8em}
+\textbf{Solution — train a box-level quality predictor:}
+
+\vspace{0.4em}
+For each merged box, predict $P(\text{TP})$ — the probability it is a true positive.
+Then blend it with the WBF score:
+
+$$s' = (1-\alpha)\,s_{\text{WBF}} \;+\; \alpha\,\underbrace{P(\text{TP})}_{\text{predicted quality}}$$
+
+\vspace{0.5em}
+\textit{This re-ranks the merged boxes so high-quality detections rise and noise falls — improving both precision and recall.}
+
+\end{frame}
+
+% ── SLIDE B: PMCNet — what it is ─────────────────────────────────
+\begin{frame}{PMCNet — Post-ensemble Meta-Confidence Network}
+
+\textbf{Model:} XGBoost classifier trained on \textbf{14 box-level features}
+
+\vspace{0.6em}
+\textbf{Features extracted per WBF box:}
+
+\vspace{0.3em}
+\begin{columns}[T]
+\column{0.48\textwidth}
+\begin{itemize}
+    \item Box geometry: $c_x, c_y, w, h$, area
+    \item Aspect ratio and log area
+    \item WBF score and source count
+\end{itemize}
+
+\column{0.48\textwidth}
+\begin{itemize}
+    \item IoU with top-scoring box
+    \item Per-source confidence max and mean
+    \item Consensus overlap
+    \item Class one-hot index
+\end{itemize}
+\end{columns}
+
+\vspace{0.7em}
+\textbf{Training:} 107,238 val-split WBF boxes · 9,887 true positives (9.2\%)\\
+\textbf{Label:} TP = 1 if IoU $\geq 0.5$ with ground truth, else FP = 0
+
+\vspace{0.6em}
+\textbf{Hyperparameters:} 300 trees · depth 5 · lr = 0.05 · scale\_pos\_weight = 9.85
+
+\end{frame}
+
+% ── SLIDE C: PMCNet — results and limitation ─────────────────────
+\begin{frame}{PMCNet — Results and Honest Limitation}
+
+\textbf{Alpha sweep on validation set — best $\alpha = 0.70$:}
+
+\vspace{0.5em}
+\begin{center}
+\renewcommand{\arraystretch}{1.6}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Stage} & \textbf{mAP@50} & \textbf{mAP@50:95} & \textbf{$\Delta$ vs baseline} \\
+\midrule
+Baseline        & 64.11\% & 31.64\% & --- \\
+S23 WBF         & 64.74\% & 32.49\% & $+0.63\%$ \\
++PMCNet         & \textbf{66.41\%} & 33.09\% & $\mathbf{+2.30\%}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.7em}
+\textbf{Honest limitation:}
+\begin{itemize}
+    \item PMCNet is trained on the \textbf{same val set} used to select WBF hyperparameters
+    \item Val improvement: $+3.24\%$ \quad Test improvement: $+2.30\%$
+    \item The gap ($-0.94\%$) is the honest generalisation cost of this protocol
+\end{itemize}
+
+\vspace{0.4em}
+\textit{This motivated AMCRNet — a cleaner version trained entirely on the training set.}
+
+\end{frame}
+
+% ── SLIDE D: AMCRNet — what is new ───────────────────────────────
+\begin{frame}{AMCRNet — What Is New Over PMCNet?}
+
+\textbf{Two improvements:}
+
+\vspace{0.6em}
+\textbf{1. A neural network instead of XGBoost:}
+$$\text{FC}\;20{\to}128 \;\to\; \text{BN} \;\to\; \text{GELU} \;\to\; \text{FC}\;128{\to}64 \;\to\; \text{FC}\;64{\to}32 \;\to\; \text{FC}\;32{\to}1 \;\to\; \sigma$$
+
+Trained with \textbf{Binary Focal Loss} ($\gamma=2$, $\alpha=0.75$) — designed for the 9:1 FP:TP imbalance.
+
+\vspace{0.7em}
+\textbf{2. Six new features beyond PMCNet's 14:}
+
+\vspace{0.3em}
+\begin{itemize}
+    \setlength\itemsep{0.4em}
+    \item \texttt{img\_mean\_score} · \texttt{img\_max\_score} — score distribution across the whole image
+    \item \texttt{img\_class\_density} — how many same-class boxes exist in this image
+    \item \texttt{relative\_score} — this box's score relative to the image maximum
+    \item \texttt{elongation} — $\max(w/h,\,h/w)$ — cracks elongated, potholes compact
+    \item \texttt{compactness} — $\text{area}/(w+h)^2$ — separates morphology types
+\end{itemize}
+
+\end{frame}
+
+% ── SLIDE E: AMCRNet — clean training protocol ───────────────────
+\begin{frame}{AMCRNet — Clean Training Protocol (No Leakage)}
+
+\textbf{Training data:} 531,570 \textbf{train-split} WBF boxes · 35,741 true positives
+
+\vspace{0.6em}
+\textbf{The validation set is never seen during AMCRNet training:}
+
+\vspace{0.4em}
+\begin{enumerate}
+    \setlength\itemsep{0.5em}
+    \item Generate WBF predictions on the \textbf{training set} from all five models
+    \item Label each training box as TP or FP against training ground truth
+    \item Train AMCRNet on these labelled training boxes
+    \item Sweep $\alpha$ on the \textbf{validation set} to select blending ratio
+    \item Evaluate final result on the \textbf{held-out test set}
+\end{enumerate}
+
+\vspace{0.6em}
+\textit{The feature extractor trains on training data. Only the scalar $\alpha$ is tuned on val — a minimal, unavoidable step that does not expose the model weights to val labels.}
+
+\end{frame}
+
+% ── SLIDE F: Final comparison ────────────────────────────────────
+\begin{frame}{PMCNet vs AMCRNet — Final Comparison}
+
+\small
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Property} & \textbf{PMCNet} & \textbf{AMCRNet} \\
+\midrule
+Model           & XGBoost           & 3-layer MLP \\
+Features        & 14-dim            & 20-dim \\
+Training data   & Val WBF           & Train WBF \\
+mAP@50          & \textbf{66.41\%}  & 66.36\% \\
+mAP@50:95       & 33.09\%           & \textbf{33.46\%} \\
+Recall          & 61.63\%           & \textbf{62.26\%} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.5em}
+\begin{itemize}
+\item \textbf{PMCNet:} better mAP@50 (precision-oriented)
+\item \textbf{AMCRNet:} better mAP@50:95 + recall (localization quality)
+\item AMCRNet benefits from a \textbf{clean, fully generalisable training protocol}
+\end{itemize}
+
+\end{frame}
+
+%================================================
+\section{Experimental Results}
+%================================================
+
+% ── SLIDE: Experimental Results Section 
+\begin{frame}
+\centering
+
+\vspace{2cm}
+
+{\Huge \textbf{Experimental Results}}
+
+\vspace{0.6cm}
+
+{\large
+Performance Evaluation on RDD2022\\
+\vspace{0.2cm}
+Individual Models, Ensemble, and Recalibration
+}
+
+\end{frame}
+
+% ── SLIDE: Individual model results ──────────────────────────────────────
+\begin{frame}{Individual Model Results — Test Set, Unified Protocol}
+\scriptsize
+\begin{table}
+\centering
+\begin{tabular}{lccccr}
+\toprule
+\textbf{Model} & \textbf{P (\%)} & \textbf{R (\%)} & \textbf{mAP@50 (\%)} & \textbf{mAP@50:95 (\%)} & \textbf{$\Delta$50} \\
+\midrule
+YOLO11m Baseline    & 68.29 & 59.54 & 64.11 & 31.64 & --- \\
++GatedDyHead        & 68.51 & 59.10 & 63.87 & 31.37 & $-$0.24 \\
++HyperPatch-L10     & 65.61 & 60.35 & 62.82 & 30.48 & $-$1.29 \\
++HP-C2PSA-Stripe    & 67.92 & 58.87 & 62.76 & 30.24 & $-$1.35 \\
++CrackSurgeon (OSPA)& 67.66 & 60.29 & \textbf{64.38} & \textbf{31.68} & $\mathbf{+0.27}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.5em}
+\small\textbf{Key findings:}
+\begin{itemize}
+    \item \textbf{CrackSurgeon is the only module that beats the baseline} (+0.27\%) — fixed pooling kernels avoid the cold-start problem that learned Q/K projections face
+    \item DyHead and HyperPatch both show recall gains (+0.81 and +0.75 R respectively) at the cost of precision — they ``find more things but are less sure''
+    \item Despite underperforming solo, all variants exhibit distinct per-class error profiles $\rightarrow$ motivates ensemble
+\end{itemize}
+\end{frame}
+
+% ══════════════════════════════════════════════════════════════════
+%  PART 1 — UPDATED PER-CLASS SLIDE (HP-Stripe removed)
+% ══════════════════════════════════════════════════════════════════
+
+\begin{frame}{Per-Class AP@50 — Individual Models (Test Set)}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{D00} & \textbf{D10} & \textbf{D20} & \textbf{D40} & \textbf{Mean} \\
+\midrule
+Baseline          & 64.70 & 61.52 & 73.37 & 56.83 & 64.11 \\
++GatedDyHead      & 63.63 & \textbf{62.26} & 73.34 & 56.24 & 63.87 \\
++HyperPatch-L10   & 63.23 & 59.17 & 73.14 & 55.72 & 62.82 \\
++CrackSurgeon     & 64.58 & 61.37 & \textbf{74.07} & \textbf{57.52} & \textbf{64.38} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.7em}
+\textbf{Complementarity pattern:}
+\begin{itemize}
+    \setlength\itemsep{0.4em}
+    \item \textbf{DyHead} leads on D10 — multi-scale attention recovers transverse cracks
+    \item \textbf{CrackSurgeon} leads on D20 and D40 — diagonal OSPA aligns with alligator branching
+    \item \textbf{HyperPatch} contributes highest recall on D00 — hyperbolic attention finds thin cracks
+    \item No single model is best on all four classes — this motivates the ensemble
+\end{itemize}
+
+\end{frame}
+
+
+% ══════════════════════════════════════════════════════════════════
+%  PART 2 — NEGATIVE RESULTS SECTION
+%  Place these after your main results slides.
+% ══════════════════════════════════════════════════════════════════
+
+% ── SLIDE NR-1: Overview of failed directions ─────────────────────
+\begin{frame}{Negative Results — Architectural Directions That Did Not Work}
+
+\textbf{We explored several additional variants — all were abandoned after training diagnostics:}
+
+\vspace{0.5em}
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Variant} & \textbf{mAP@50 (val)} & \textbf{$\Delta$ vs baseline} \\
+\midrule
+HP-C2PSA-Stripe (v12)   & 62.59\% & \textcolor{red}{$-1.28\%$} \\
+HG+HP Phase 1 (gate bug) & 62.16\% & \textcolor{red}{$-0.90\%$} \\
+HG+HP Phase 2 (uniform attn) & 61.99\% & \textcolor{red}{$-1.07\%$} \\
+H$^2$RFN Neck Fusion    & 58.40\% & \textcolor{red}{$-5.47\%$} \\
+Poincaré Head           & 58.90\% & \textcolor{red}{$-4.97\%$} \\
+Spherical Classifier    & 37.40\% & \textcolor{red}{$-26.47\%$} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.4em}
+\textit{Each failure taught us something that shaped the final design. We explain the key ones next.}
+
+\end{frame}
+
+% ── SLIDE NR-2: HP-Stripe — what it is ───────────────────────────
+\begin{frame}{HP-C2PSA-Stripe (v12) — What It Is}
+
+\textbf{A variant of HyperPatch-L10 that replaces 2D window attention with stripe attention:}
+
+\vspace{0.6em}
+\begin{itemize}
+    \setlength\itemsep{0.5em}
+    \item \textbf{Row stripe:} each patch attends to all patches in its own row\\
+          — designed to capture horizontal crack continuity along D00
+
+    \item \textbf{Column stripe:} each patch attends to all patches in its own column\\
+          — designed to capture vertical crack continuity along D10
+
+    \item A \textbf{learnable mix parameter} $\lambda \in [0,1]$ blends row and column outputs\\
+          $\lambda \approx 0.49$ at convergence — both directions weighted equally
+
+    \item All other components identical to HyperPatch-L10\\
+          (same Poincaré ball, same gate, same injection at Layer 10)
+\end{itemize}
+
+\vspace{0.5em}
+\textbf{Motivation:} D00 and D10 are axis-aligned — stripe attention should be geometrically better suited than a 2D local window.
+
+\end{frame}
+
+% ── SLIDE NR-3: HP-Stripe — why it failed ────────────────────────
+\begin{frame}{HP-C2PSA-Stripe (v12) — Why It Did Not Help}
+
+\textbf{Test set result:} mAP@50 = 62.76\% \quad ($-1.35\%$ vs baseline, $-0.06\%$ vs HP-v11)
+
+\vspace{0.7em}
+\textbf{Root cause — stripe attention is less focused than window attention:}
+\begin{itemize}
+    \setlength\itemsep{0.5em}
+    \item Row stripe attends to all $N_w$ patches in the row — up to 10 neighbours
+    \item Window attention attends to only the $3\times3 = 9$ nearest neighbours
+    \item With random Q/K initialisations, attending to \textbf{more patches makes attention more diffuse}, not more directional
+    \item Attention entropy was higher for Stripe than for v11 — meaning less focused learning
+\end{itemize}
+
+\vspace{0.6em}
+\textbf{What it teaches us:}
+
+Geometric intuition (cracks are linear, so use linear attention) is not sufficient.
+The \textbf{training dynamics matter more} — a tighter local window forces the network to learn with less diffusion, even if the geometric prior is weaker.
+
+\end{frame}
+
+% ── SLIDE NR-4: HG+HP — the double-gating failure ────────────────
+\begin{frame}{HG + HP Combined — The Double-Gating Failure}
+
+\textbf{We attempted to combine a HyperGraph (HG) module with HyperPatch (HP) at the same layer.}
+
+\vspace{0.6em}
+\textbf{Phase 1 — bug: the gate was applied twice}
+\begin{itemize}
+    \item Both modules shared the same ReZero gate with $\alpha_{\text{init}} = 0.01$
+    \item Effective contribution: $\hat{\alpha} = \alpha^2 \approx 10^{-4}$ — essentially zero
+    \item Neither module could contribute any signal at all
+    \item Result: $-0.90\%$ mAP@50
+\end{itemize}
+
+\vspace{0.6em}
+\textbf{Phase 2 — fixed gate, but attention collapsed}
+\begin{itemize}
+    \item After fixing the gating, both modules showed attention entropy $= 1.000$
+    \item This is equivalent to uniform pooling — no learning of structure
+    \item The optimizer suppressed $\alpha$ from $0.05$ down to $0.028$
+    \item Result: $-1.07\%$ mAP@50
+\end{itemize}
+
+\vspace{0.4em}
+\textit{Lesson: stacking two attention modules on top of pretrained features compounds the cold-start problem — both compete for the same gradient signal with random initialisations.}
+
+\end{frame}
+
+% ── SLIDE NR-5: H²RFN, Poincaré Head, Spherical Classifier ───────
+\begin{frame}{Other Failed Variants — Brief Diagnostic}
+
+\begin{itemize}
+    \setlength\itemsep{0.6em}
+
+    \item \textbf{H$^2$RFN Neck Fusion} \quad ($-5.5\%$)\\
+          Initialised with $\alpha_{\text{init}} = 0.0$ — gate stayed at zero for all 40 epochs due to gradient starvation. The module never contributed anything and corrupted gradient flow.
+
+    \item \textbf{Poincaré Classification Head} \quad ($-5.0\%$)\\
+          Euclidean backbone features mapped too far into the Poincaré ball (mean distance $= 3.8$ near the boundary). Distances became numerically unstable and the temperature clamp dominated training.
+
+    \item \textbf{Spherical Classifier} \quad ($-26.5\%$)\\
+          \texttt{temp\_init} was set to $1.0$ instead of the required $10.0$. Logits were too small to overcome cross-entropy gradients, causing the classifier to collapse to a trivial output.
+
+\end{itemize}
+
+\vspace{0.5em}
+\textbf{Common thread:} all three failures came from initialisation errors or misconfigured hyperparameters — not from the architectural idea itself being fundamentally wrong.
+
+\end{frame}
+
+% ── SLIDE: Architecture search failures ──────────────────────────────────
+\begin{frame}{What Did Not Work — Negative Results}
+\small
+\textbf{Why we report failures:} they constrained our final design choices
+
+\vspace{0.3em}
+\begin{table}
+\centering\scriptsize
+\begin{tabular}{llcl}
+\toprule
+\textbf{Variant} & \textbf{Failure mode} & \textbf{$\Delta$ mAP@50} & \textbf{Cause} \\
+\midrule
+H$^2$RFN Neck     & Gradient starvation   & $-5.5$\%  & $\alpha_\text{init}=0.0$, gate frozen \\
+Poincaré Head      & Ball saturation       & $-5.0$\%  & Feature dist $=3.8$ in ball \\
+Spherical Classifier & Logit collapse     & $-26.5$\% & \texttt{temp\_init}=1.0 (needs 10.0) \\
+MorphNet + WIoU   & Recall collapse       & $-6.1$\%  & Down-weighted easy examples too hard \\
+HG+HP Phase 1     & Double-gate bug       & $-0.9$\%  & $\hat\alpha = \alpha^2 = 10^{-4}$ \\
+HG+HP Phase 2     & Uniform attention     & $-1.1$\%  & Softmax entropy $=1.000$ (400 tokens) \\
+HG+HP Phase 3     & Partial fix only      & $-1.2$\%  & HP recovered, HG remained uniform \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.4em}
+\textbf{Design lesson:} All failures validate the \textbf{conservative ReZero approach} — $\alpha_\text{init}\in[0.01, 0.15]$ and $\alpha_\text{max}=0.50$ keeps new modules from destabilising pretrained features.
+\end{frame}
+
+
+
+% ── SLIDE: Ensemble ablation ──────────────────────────────────────────────
+\begin{frame}{Ensemble Ablation — How We Selected S23}
+\small
+\textbf{25 configurations evaluated on the validation set} (pycocotools, 768+TTA)\\
+\textit{Note: val results used for config selection only — test results reported in final table}
+
+\vspace{0.3em}
+\begin{table}
+\centering\scriptsize
+\begin{tabular}{llccc}
+\toprule
+\textbf{Config} & \textbf{Strategy} & \textbf{mAP@50 (\%)} & \textbf{mAP@50:95 (\%)} & \textbf{$\Delta$50} \\
+\midrule
+S0  & Baseline passthrough & 63.60 & 30.94 & --- \\
+S5  & Full anchor consensus ($\sigma=0.004$) & 64.42 & 32.27 & +0.82 \\
+S17 & S5 with $\sigma=0.001$ & 65.58 & 32.77 & +1.98 \\
+S18 & S17 + CrackSurgeon on D00/D10 & 65.77 & 32.98 & +2.17 \\
+\textbf{S23} & \textbf{S18 + CrackSurgeon on D20} & \textbf{65.87} & \textbf{33.09} & \textbf{+2.27} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.4em}
+\textbf{Two critical unlocks:}
+\begin{enumerate}\small
+    \item \textbf{Skip-box threshold $\sigma=0.001$} (S5$\to$S17, +1.16\%): admits weak TP detections that single models suppress — consensus from multiple sources then confirms them
+    \item \textbf{CrackSurgeon on D20} (S18$\to$S23, +0.10\%): diagonal OSPA kernels align with alligator crack branching geometry
+\end{enumerate}
+\end{frame}
+
+% ── SLIDE: Final comparison ───────────────────────────────────────────────
+\begin{frame}{Final Test Comparison — All Methods, Identical Protocol}
+\scriptsize
+\textit{pycocotools COCOeval $\cdot$ imgsz=768 $\cdot$ TTA $\cdot$ test set (2{,}395 images, 5{,}437 GT boxes)}
+
+\vspace{0.3em}
+\begin{table}
+\centering
+\begin{tabular}{lccccr}
+\toprule
+\textbf{Method} & \textbf{P (\%)} & \textbf{R (\%)} & \textbf{mAP@50 (\%)} & \textbf{mAP@50:95 (\%)} & \textbf{$\Delta$50} \\
+\midrule
+YOLO11m Baseline        & 68.29 & 59.54 & 64.11 & 31.64 & --- \\
++GatedDyHead            & 68.51 & 59.10 & 63.87 & 31.37 & $-$0.24 \\
++HyperPatch-L10         & 65.61 & 60.35 & 62.82 & 30.48 & $-$1.29 \\
++HP-C2PSA-Stripe        & 67.92 & 58.87 & 62.76 & 30.24 & $-$1.35 \\
++CrackSurgeon (OSPA)    & 67.66 & 60.29 & 64.38 & 31.68 & $+$0.27 \\
+\midrule
+S23 WBF (6 sources)     & 68.01 & 61.36 & 64.74 & 32.49 & $+$0.63 \\
++PMCNet ($\alpha$=0.70) & \textbf{70.02} & 61.63 & \textbf{66.41} & 33.09 & $+$2.30 \\
++AMCRNet ($\alpha$=0.30)& 67.54 & \textbf{62.26} & 66.36 & \textbf{33.46} & $+$2.25 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.3em}
+\small\textbf{Read this table as:}
+\begin{itemize}
+    \item \textbf{PMCNet}: highest mAP@50 and precision — best at avoiding false positives
+    \item \textbf{AMCRNet}: highest mAP@50:95 and recall — best at finding all damage instances and at tighter IoU thresholds
+    \item \textbf{AMCRNet advantage}: zero data leakage, trained only on train set
+\end{itemize}
+\end{frame}
+
+% ── SLIDE: Per-class final ────────────────────────────────────────────────
+\begin{frame}{Per-Class AP@50 — Full Comparison (Test Set)}
+\scriptsize
+\begin{table}
+\centering
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Method} & \textbf{D00} & \textbf{D10} & \textbf{D20} & \textbf{D40} & \textbf{Mean} \\
+\midrule
+Baseline         & 64.70 & 61.52 & 73.37 & 56.83 & 64.11 \\
+\midrule
++GatedDyHead     & 63.63 & 62.26 & 73.34 & 56.24 & 63.87 \\
++HyperPatch-L10  & 63.23 & 59.17 & 73.14 & 55.72 & 62.82 \\
++HP-C2PSA-Stripe & 62.77 & 59.27 & 72.63 & 56.39 & 62.76 \\
++CrackSurgeon    & 64.58 & 61.37 & 74.07 & 57.52 & 64.38 \\
+\midrule
+S23 WBF          & 66.38 & 64.01 & 75.04 & 53.53 & 64.74 \\
+PMCNet           & \textbf{66.80} & \textbf{64.95} & 75.41 & 58.48 & \textbf{66.41} \\
+AMCRNet          & 66.66 & 64.17 & \textbf{75.97} & \textbf{58.64} & 66.36 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.4em}
+\small\textbf{Observations:}
+\begin{itemize}
+    \item PMCNet and AMCRNet both achieve best AP50 on all four classes simultaneously — no individual model achieves this
+    \item D40 (pothole) improves from 56.83 $\to$ 58.64 (+1.81\%) thanks to sliced inference source \textit{hpslicefast} and recalibration
+    \item D20 (alligator crack) shows the largest absolute gain: +2.60\% over baseline
+    \item \textbf{WBF alone hurts D40} (53.53 vs 56.83) — recalibration is critical for recovering pothole precision
+\end{itemize}
+\end{frame}
+
+% ── SLIDE: D40 deep dive ─────────────────────────────────────────────────
+\begin{frame}{D40 Pothole — Why It Is the Hardest Class}
+\small
+\textbf{D40 AP@50 across all methods:}
+
+\vspace{0.3em}
+\begin{columns}
+\column{0.5\textwidth}
+\begin{itemize}
+    \item Baseline: 56.83\%
+    \item Best individual: CrackSurgeon 57.52\%
+    \item WBF alone: \textcolor{red}{53.53\%} (hurt!)
+    \item After recalibration: 58.48--58.64\%
+\end{itemize}
+
+\column{0.5\textwidth}
+\textbf{Why WBF hurts D40:}
+\begin{itemize}\scriptsize
+    \item Pothole boxes have \textbf{irregular aspect ratios} and wide shape variance
+    \item Low IoU alignment between models during merging
+    \item WBF reduces score of partially overlapping boxes
+\end{itemize}
+\end{columns}
+
+\vspace{0.5em}
+\textbf{Mitigations applied:}
+\begin{itemize}
+    \item Lower IoU threshold for D40 ($\tau=0.55$ vs 0.62 for cracks)
+    \item Aspect ratio filter ($\max=5.0$) prevents merging crack boxes with potholes
+    \item \textit{hpslicefast}: HP-L10 run at $512\times512$ tiles with 25\% overlap — recovers small potholes
+    \item Recalibration (PMCNet/AMCRNet) re-ranks merged D40 boxes by predicted TP quality
+\end{itemize}
+\end{frame}
+
+% ── SLIDE: Literature comparison ──────────────────────────────────────────
+\begin{frame}{Literature Comparison (RDD2022 Benchmark)}
+\scriptsize
+
+\textit{Note: Reported results are indicative due to differences in splits, training protocols, and evaluation pipelines.}
+
+\vspace{0.4em}
+
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Method} & \textbf{Year} & \textbf{Type} & \textbf{Prec.} & \textbf{Rec.} & \textbf{mAP@50} & \textbf{mAP@50:95} \\
+\midrule
+
+
+
+Ensemble YOLO [1] & 2025 & Ensemble & 63.85 & 58.62 & 62.07 & 31.47 \\
+
+Attention Ensemble [2] & 2024 & Ensemble+TTA & 65.36 & 59.83 & 63.01 & 32.21 \\
+
+RDD-YOLO [3] & 2024 & Individual & 60.20 & 52.00 & 55.00 & 27.70 \\
+
+YOLO9tr [4] & 2024 & Individual & 64.50 & 56.40 & 60.70 & 31.60 \\
+
+\midrule
+
+\textbf{Ours: YOLO11m Baseline} & \textbf{2026} & Individual & 68.29 & 59.54 & 64.11 & 31.64 \\
+
+\textbf{Ours: S23 WBF} & \textbf{2026} & Ensemble & 68.01 & 61.36 & 64.74 & 32.49 \\
+
+\textbf{Ours: PMCNet} & \textbf{2026} & Ensemble+Meta & \textbf{70.02} & 61.63 & \textbf{66.41} & 33.09 \\
+
+\textbf{Ours: AMCRNet} & \textbf{2026} & Ensemble+Meta & 67.54 & \textbf{62.26} & 66.36 & \textbf{33.46} \\
+
+\bottomrule
+\end{tabular}
+}
+
+\vspace{0.5em}
+
+\small
+\textbf{Key Insight:}  
+Our \textbf{YOLO11m baseline already surpasses prior ensemble methods}.  
+Proposed meta-learning pipelines (\textbf{PMCNet, AMCRNet}) further improve performance by \textbf{+2.2\% mAP}, achieving state-of-the-art results on RDD2022.
+
+\end{frame}
+
+
+%================================================
+\section{Conclusion}
+%================================================
+
+\begin{frame}{Summary of Findings}
+\small
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{What worked:}
+\begin{itemize}\scriptsize
+    \item CrackSurgeon OSPA: only module to beat baseline solo ($+$0.27\%)
+    \item Class-wise WBF with low $\sigma=0.001$ threshold: $+$0.63\%
+    \item Post-fusion recalibration: $+$2.25--2.30\% over baseline
+    \item OSPA generalises: diagonal kernels capture D20 alligator cracks
+    \item Abstraction Principle: low-resolution layers are better for hyperbolic attention
+\end{itemize}
+
+\column{0.5\textwidth}
+\textbf{What did not work:}
+\begin{itemize}\scriptsize
+    \item Global self-attention (HG): uniform entropy, never specialises
+    \item High-resolution HP injection: 126$\times$ more compute, worse results
+    \item Poincaré head: features too far in ball ($d=3.8$)
+    \item WIoU loss: suppresses easy examples that small crack detectors need
+    \item Double-gate bug: effective $\alpha=10^{-4}$
+\end{itemize}
+\end{columns}
+
+\vspace{0.5em}
+\begin{table}
+\centering\scriptsize
+\begin{tabular}{lcc}
+\toprule
+\textbf{Method} & \textbf{mAP@50 (\%)} & \textbf{mAP@50:95 (\%)} \\
+\midrule
+YOLO11m Baseline & 64.11 & 31.64 \\
+S23 WBF          & 64.74 & 32.49 \\
+PMCNet           & \textbf{66.41} & 33.09 \\
+AMCRNet (clean)  & 66.36 & \textbf{33.46} \\
+\bottomrule
+\end{tabular}
+\end{table}
+\end{frame}
+
+\begin{frame}{Limitations and Future Work}
+\small
+\textbf{Current limitations:}
+\begin{itemize}
+    \item \textbf{Latency}: 5 models + sliced inference $\approx4.5\times$ single-model latency — not deployment-ready
+  
+    \item \textbf{D40 ceiling}: pothole at 58.64\% AP@50 — 15 points below D20, shape variance is the bottleneck
+    \item \textbf{Cross-country bias}: Japan (10{,}506 images) dominates training; rare-country performance not separately analysed
+\end{itemize}
+
+
+\end{frame}
+
+\begin{frame}{References (1/2)}
+\footnotesize
+
+\begin{enumerate}
+
+\item Y.-L. Khor, Y. J. Wong, and M. Tham, “Generalized real-time road damage detection using ensemble YOLO,” in \textit{Proc. IEEE 15th Int. Conf. System Engineering and Technology (ICSET)}, 2025.
+
+\item S. Wang, H. Jiao, X. Su, and Q. Yuan, “An ensemble learning approach with attention mechanism for detecting pavement distress and disaster-induced road damage,” \textit{IEEE Trans. Intelligent Transportation Systems}, vol. 25, no. 10, 2024.
+
+\item Y. Li, C. Yin, Y. Lei, J. Zhang, and Y. Yan, “RDD-YOLO: Road damage detection algorithm based on improved YOLOv8,” \textit{Applied Sciences}, vol. 14, no. 8, p. 3360, 2024.
+
+\item S. Youwai, A. Chaiyaphat, and P. Chaipetch, “YOLO9tr: A lightweight model for pavement damage detection,” in \textit{Proc. IEEE Conf. Computer Vision and Pattern Recognition Workshops (CVPRW)}, 2024.
+
+\item X. Dai, Y. Chen, B. Xiao, D. Chen, M. Liu, and L. Yuan, “Dynamic head: Unifying object detection heads with attentions,” in \textit{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2021, pp. 7373--7382.
+
+\end{enumerate}
+
+\end{frame}
+
+\begin{frame}{References (2/2)}
+\footnotesize
+
+\begin{enumerate}
+\setcounter{enumi}{5}
+
+\item R. Solovyev, W. Wang, and T. Gabruseva, “Weighted boxes fusion: Ensembling boxes from different object detection models,” \textit{Image and Vision Computing}, vol. 107, p. 104117, 2021.
+
+\item T. Chen and C. Guestrin, “XGBoost: A scalable tree boosting system,” in \textit{Proc. 22nd ACM SIGKDD Int. Conf. Knowledge Discovery and Data Mining (KDD)}, 2016, pp. 785--794.
+
+\item T.-Y. Lin, P. Goyal, R. Girshick, K. He, and P. Dollár, “Focal loss for dense object detection,” in \textit{Proc. IEEE Int. Conf. Computer Vision (ICCV)}, 2017, pp. 2980--2988.
+
+\item H. Maeda, Y. Sekimoto, T. Seto, T. Kashiyama, and H. Omata, “RDD2022: A multi-national image dataset for automatic road damage detection,” in \textit{Proc. IEEE Int. Conf. Big Data}, 2022, pp. 6228--6236.
+
+\item Ultralytics, “YOLOv8/YOLO11 documentation,” 2024. [Online]. Available: https://docs.ultralytics.com
+
+\end{enumerate}
+
+\end{frame}
+
+
+\begin{frame}
+\centering
+
+\vspace{2.5cm}
+
+{\Huge \textbf{Thank You}}
+
+\vspace{0.5cm}
+
+{\large Questions?}
+
+\vspace{1cm}
+
+{\small Harison Viju \\
+M.Tech CSE — CUSAT}
+
+\end{frame}
+\end{document}

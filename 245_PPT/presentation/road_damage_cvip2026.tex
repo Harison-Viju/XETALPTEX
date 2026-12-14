@@ -1,0 +1,211 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb,booktabs,graphicx,tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\definecolor{Ink}{HTML}{16283F}
+\definecolor{Muted}{HTML}{607286}
+\definecolor{Teal}{HTML}{087E83}
+\definecolor{Blue}{HTML}{3D6FA6}
+\definecolor{Orange}{HTML}{D77B27}
+\definecolor{Red}{HTML}{B64B4B}
+\definecolor{Line}{HTML}{D9E1E8}
+\definecolor{Pale}{HTML}{F5F7F9}
+\definecolor{TealLight}{HTML}{E5F3F2}
+\definecolor{BlueLight}{HTML}{EAF0F8}
+\definecolor{OrangeLight}{HTML}{FFF1E2}
+\usetheme{default}
+\pdfstringdefDisableCommands{\def\translate#1{}}
+\setbeamercolor{normal text}{fg=Ink,bg=white}
+\setbeamercolor{frametitle}{fg=Ink,bg=white}
+\setbeamercolor{structure}{fg=Teal}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\setbeamersize{text margin left=.62cm,text margin right=.62cm}
+\setbeamertemplate{frametitle}{\vspace{.12cm}\insertframetitle\par\vspace{-.12cm}\color{Teal}\rule{\linewidth}{.7pt}}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamerfont{normal text}{size=\small}
+\setlength{\parskip}{.18em}
+\newcommand{\smallnote}[1]{{\color{Muted}\scriptsize #1}}
+\newcommand{\callout}[2]{\begin{beamercolorbox}[rounded=true,sep=.58em,wd=.95\linewidth]{block body}\color{#1}\bfseries #2\end{beamercolorbox}}
+\title{Road Damage Detection Using Class-wise Ensemble Fusion and Confidence Recalibration}
+\author{Harison Viju \and Madhu S. Nair}
+\institute{Artificial Intelligence \& Computer Vision Lab\\Cochin University of Science and Technology (CUSAT)}
+\date{CVIP 2026 \textbullet\ NIT Calicut \textbullet\ December 9--12, 2026}
+\begin{document}
+
+\begin{frame}[plain]
+\begin{tikzpicture}[remember picture,overlay]
+ \fill[Teal] (current page.north west) rectangle ([xshift=.18cm]current page.south west);
+ \fill[Pale] ([xshift=.18cm]current page.north west) rectangle (current page.south east);
+ \draw[Line] ([xshift=1cm,yshift=-1.02cm]current page.north west)--([xshift=-1cm,yshift=-1.02cm]current page.north east);
+\end{tikzpicture}
+\vspace{.95cm}{\color{Teal}\small\bfseries CVIP 2026 / PAPER 245}\par\vspace{.38cm}
+{\LARGE\bfseries Road Damage Detection Using\\[-1pt] Class-wise Ensemble Fusion and\\[-1pt] Confidence Recalibration}\par\vspace{.55cm}
+{\large Harison Viju \quad\textcolor{Muted}{\textbullet}\quad Madhu S. Nair}\par
+\vspace{.12cm}{\normalsize\color{Muted}Artificial Intelligence \& Computer Vision Lab\\Cochin University of Science and Technology (CUSAT)}
+\vfill{\small\color{Muted}11th International Conference on Computer Vision and Image Processing\\NIT Calicut \textbullet\ December 9--12, 2026}\hfill{\color{Teal}\bfseries ACCEPTED PAPER}\vspace{.42cm}
+\end{frame}
+
+\begin{frame}{Why one detector is not enough}
+\begin{columns}[T,onlytextwidth]
+\column{.49\textwidth}
+{\Large\bfseries Four damage classes,\\four distinct geometries.}\par\vspace{.35cm}
+\begin{tikzpicture}
+\foreach \y/\id/\name/\shape/\col in {0/D00/Longitudinal crack/thin elongated/Teal,-.78/D10/Transverse crack/cross-road/Blue,-1.56/D20/Alligator cracking/branching mesh/Orange,-2.34/D40/Pothole/compact region/Red}{
+ \node[anchor=west,fill=\col!9,draw=\col!25,rounded corners=3pt,minimum width=6.2cm,minimum height=.56cm,inner xsep=.13cm] at (0,\y) {};
+ \node[anchor=west,font=\scriptsize\bfseries,text=\col] at (.15,\y) {\id};
+ \node[anchor=west,font=\small\bfseries,text=Ink] at (.85,\y) {\name};
+ \node[anchor=east,font=\scriptsize,text=Muted] at (6.03,\y) {\shape};}
+\end{tikzpicture}
+\smallnote{RDD2022 categories used in this study.}
+\column{.37\textwidth}
+{\color{Muted}\scriptsize YOLO11m BASELINE}\par\vspace{.12cm}
+{\fontsize{31}{34}\selectfont\bfseries 64.11\%}\par{\small mAP@50}\par\vspace{.25cm}
+{\color{Line}\rule{.92\linewidth}{.5pt}}\par\vspace{.2cm}
+{\small\color{Muted}A single checkpoint may leave class-specific gains untapped.}\par\vspace{.25cm}
+{\color{Orange}\bfseries\small Can specialists help each class?}
+\end{columns}\end{frame}
+
+\begin{frame}{A three-stage strategy}
+\centering\vspace{.35cm}
+\begin{tikzpicture}[>=Latex]
+\node[draw=Line,fill=BlueLight,rounded corners=5pt,minimum width=3.55cm,minimum height=2.55cm,align=left,inner sep=.22cm] (a) at (1.95,0) {};
+\node[anchor=north west,font=\scriptsize\bfseries,text=Blue] at ([xshift=.2cm,yshift=-.16cm]a.north west) {STAGE 1 / SPECIALISTS};
+\node[anchor=west,font=\small\bfseries] at ([xshift=.2cm,yshift=-.75cm]a.west) {Common YOLO11m init};
+\node[anchor=west,font=\scriptsize,text=Muted] at ([xshift=.2cm,yshift=-1.15cm]a.west) {+ GatedDyHead};
+\node[anchor=west,font=\scriptsize,text=Muted] at ([xshift=.2cm,yshift=-1.48cm]a.west) {+ HyperPatch-L10};
+\node[anchor=west,font=\scriptsize,text=Muted] at ([xshift=.2cm,yshift=-1.81cm]a.west) {+ CrackSurgeon-OSPA};
+\node[draw=Line,fill=TealLight,rounded corners=5pt,minimum width=3.55cm,minimum height=2.55cm,align=left,inner sep=.22cm] (b) at (6.45,0) {};
+\node[anchor=north west,font=\scriptsize\bfseries,text=Teal] at ([xshift=.2cm,yshift=-.16cm]b.north west) {STAGE 2 / CLASS-WISE FUSION};
+\node[anchor=west,font=\small\bfseries] at ([xshift=.2cm,yshift=-.75cm]b.west) {C-WBF};
+\node[anchor=west,font=\scriptsize,text=Muted] at ([xshift=.2cm,yshift=-1.15cm]b.west) {Class-specific source subsets};
+\node[anchor=west,font=\scriptsize,text=Muted] at ([xshift=.2cm,yshift=-1.48cm]b.west) {Weights and IoU thresholds};
+\node[anchor=west,font=\scriptsize,text=Muted] at ([xshift=.2cm,yshift=-1.81cm]b.west) {Low-score pool: $\sigma=0.001$};
+\node[draw=Line,fill=OrangeLight,rounded corners=5pt,minimum width=3.55cm,minimum height=2.55cm,align=left,inner sep=.22cm] (c) at (10.95,0) {};
+\node[anchor=north west,font=\scriptsize\bfseries,text=Orange] at ([xshift=.2cm,yshift=-.16cm]c.north west) {STAGE 3 / RE-SCORING};
+\node[anchor=west,font=\small\bfseries] at ([xshift=.2cm,yshift=-.75cm]c.west) {AMCRNet or PMCNet};
+\node[anchor=west,font=\scriptsize,text=Muted] at ([xshift=.2cm,yshift=-1.15cm]c.west) {20 box-level features};
+\node[anchor=west,font=\scriptsize,text=Muted] at ([xshift=.2cm,yshift=-1.48cm]c.west) {Predict true-positive score};
+\node[anchor=west,font=\scriptsize,text=Muted] at ([xshift=.2cm,yshift=-1.81cm]c.west) {Train-only box labels};
+\draw[->,line width=1.25pt,Teal](a.east)--(b.west);\draw[->,line width=1.25pt,Teal](b.east)--(c.west);
+\end{tikzpicture}
+\vspace{.28cm}\par{\small\color{Muted}Preserve useful pretrained features \textbullet\ exploit cross-model complementarity \textbullet\ re-rank merged detections}
+\end{frame}
+
+\begin{frame}{Data and evaluation protocol}
+\begin{columns}[T,onlytextwidth]
+\column{.47\textwidth}{\large\bfseries RDD2022}\par\vspace{.18cm}
+{\fontsize{22}{24}\selectfont\bfseries\color{Teal}23,767}\hspace{.15cm}{\small images}\hfill{\fontsize{22}{24}\selectfont\bfseries\color{Teal}7}\hspace{.1cm}{\small countries}\par\vspace{.2cm}
+\begin{tabular}{@{}lr@{}}\toprule Training & 16,650 images\\Validation & 4,722 images\\Held-out test & 2,395 images\\Test annotations & 5,437 boxes\\\bottomrule\end{tabular}
+\vspace{.22cm}\par\smallnote{Four classes: D00, D10, D20, D40. Split after filtering 10,705 non-standard annotations.}
+\column{.49\textwidth}{\large\bfseries One protocol for every comparison}\par\vspace{.1cm}
+\begin{itemize}\setlength\itemsep{.3em}\item COCO-standard mAP@50 and mAP@50:95\item Test inference at $768\times768$\item Three-scale TTA ($0.83\times$, $1.0\times$, $1.25\times$) + horizontal flip\item Detection confidence threshold: 0.001\item Fine-tuning: 40 epochs, $640\times640$, shared YOLO11m initialization\end{itemize}
+\callout{Teal}{All headline results use the held-out test split.}
+\end{columns}\end{frame}
+
+\begin{frame}{Specialists: geometry-aware modules, gently injected}
+\begin{columns}[T,onlytextwidth]
+\column{.67\textwidth}
+\begin{tikzpicture}
+\node[fill=BlueLight,draw=Blue!25,rounded corners=3pt,minimum width=8cm,minimum height=.82cm] at (4,1.55) {};
+\node[anchor=west,font=\scriptsize\bfseries,text=Blue] at (.15,1.66) {GATEDDYHEAD};
+\node[anchor=west,font=\scriptsize,text=Ink,text width=7.7cm,align=left] at (.15,1.37) {P3/P4/P5: scale, spatial, and task attention};
+\node[fill=TealLight,draw=Teal!25,rounded corners=3pt,minimum width=8cm,minimum height=.82cm] at (4,.52) {};
+\node[anchor=west,font=\scriptsize\bfseries,text=Teal] at (.15,.63) {HYPERPATCH-L10};
+\node[anchor=west,font=\scriptsize,text=Ink,text width=7.7cm,align=left] at (.15,.34) {Backbone L10: hyperbolic attention on 25 patch tokens};
+\node[fill=OrangeLight,draw=Orange!25,rounded corners=3pt,minimum width=8cm,minimum height=.82cm] at (4,-.51) {};
+\node[anchor=west,font=\scriptsize\bfseries,text=Orange] at (.15,-.4) {CRACKSURGEON-OSPA};
+\node[anchor=west,font=\scriptsize,text=Ink,text width=7.7cm,align=left] at (.15,-.69) {P3/P4: horizontal, vertical, and diagonal context};
+\end{tikzpicture}
+\column{.29\textwidth}\begin{beamercolorbox}[rounded=true,sep=.65em,wd=\linewidth]{block body}\color{Teal}\bfseries ReZero residual gate\par\vspace{.2cm}$\tilde f_\ell=f_\ell+g_\ell M_\ell(f_\ell)$\par\vspace{.15cm}{\small Gates start near zero: pretrained features dominate at initialization.}\par\vspace{.15cm}{\small All base weights remain trainable during 40-epoch fine-tuning.}\end{beamercolorbox}
+\end{columns}\vspace{.15cm}\begin{center}\smallnote{Standalone mAP@50: baseline 64.11\%; DyHead 63.87\%; HyperPatch 62.82\%; OSPA 64.38\%. OSPA alone beats baseline (+0.27 pp).}\end{center}\end{frame}
+
+\begin{frame}{C-WBF routes each class to its best source mix}
+\begin{columns}[T,onlytextwidth]
+\column{.56\textwidth}\vspace{.1cm}\begin{tabular}{@{}llc@{}}\toprule\textbf{Class}&\textbf{Routed sources}&$\boldsymbol{\tau_c}$\\\midrule D00 longitudinal&BL + DH + HP + CS&.62\\D10 transverse&BL + DH + HP + CS&.62\\D20 alligator&BL + DH + HP + CS&.60\\D40 pothole&BL + DH + HP&.55\\\bottomrule\end{tabular}
+\vspace{.25cm}\par\smallnote{Weights are class-specific and validation-searched; full weights are in backup. BL = baseline; DH = DyHead; HP = HyperPatch; CS = CrackSurgeon.}
+\column{.41\textwidth}\begin{beamercolorbox}[rounded=true,sep=.55em,wd=\linewidth]{block body}{\color{Teal}\bfseries Weighted box consensus}\par\vspace{.1cm}\small $\omega_i=w_i s_i$\par\vspace{.06cm}$\displaystyle\mathbf b^*=\frac{\sum_i\omega_i\mathbf b_i}{\sum_i\omega_i}$\par\vspace{.06cm}$\displaystyle s^*=\frac{\sum_i\omega_i}{\sum_iw_i}$\end{beamercolorbox}\vspace{.2cm}\callout{Orange}{Keep candidates with $\sigma=0.001$ so weak true positives can gain support through cross-model agreement.}
+\end{columns}\end{frame}
+
+\begin{frame}{Recalibration re-ranks the fused detections}
+\centering\vspace{.05cm}\begin{tikzpicture}[>=Latex,node distance=.3cm]
+\node[draw=Line,fill=Pale,rounded corners=4pt,minimum width=2.35cm,minimum height=1.25cm,align=center](a){C-WBF boxes\\\scriptsize 531,525 training boxes};
+\node[draw=Line,fill=BlueLight,rounded corners=4pt,minimum width=2.55cm,minimum height=1.25cm,align=center,right=of a](b){20-D features\\\scriptsize geometry, sources, scores, class};
+\node[draw=Line,fill=TealLight,rounded corners=4pt,minimum width=2.3cm,minimum height=1.25cm,align=center,right=of b](c){AMCRNet\\\scriptsize 3-layer MLP\\or PMCNet\\\scriptsize XGBoost};
+\node[draw=Line,fill=OrangeLight,rounded corners=4pt,minimum width=2.55cm,minimum height=1.25cm,align=center,right=of c](d){TP score $q_i$\\\scriptsize blended with WBF score};
+\draw[->,Teal,line width=1pt](a)--(b);\draw[->,Teal,line width=1pt](b)--(c);\draw[->,Teal,line width=1pt](c)--(d);\end{tikzpicture}
+\vspace{.2cm}\par\begin{columns}[T,onlytextwidth]\column{.48\textwidth}\begin{beamercolorbox}[rounded=true,sep=.5em,wd=\linewidth]{block body}\textbf{AMCRNet} \textbullet\ FC $128\to64\to32$, GELU, dropout\\\small Trained on 35,741 true positives (6.7\% of training pool); focal loss addresses imbalance.\end{beamercolorbox}\column{.48\textwidth}\begin{beamercolorbox}[rounded=true,sep=.5em,wd=\linewidth]{block body}\textbf{PMCNet} \textbullet\ XGBoost, 300 trees, depth 5\\\small Same 20-D inputs; positive-class weight 13.87.\end{beamercolorbox}\end{columns}\vspace{.12cm}\begin{center}\smallnote{Both train only on training-set predictions; blending is selected on validation data before test evaluation.}\end{center}\end{frame}
+
+\begin{frame}{The full pipeline improves both test metrics}
+\begin{columns}[T,onlytextwidth]\column{.69\textwidth}\vspace{.08cm}
+\begin{tikzpicture}[x=1cm,y=1cm]\draw[->,Line](0,0)--(7.9,0)node[right,font=\tiny,text=Muted]{mAP@50};
+\foreach \x/\name/\v/\col in {0/Baseline/64.11/Blue,1.95/C-WBF/66.29/Teal,3.9/+AMCRNet/66.36/Teal,5.85/+PMCNet/66.43/Orange}{\pgfmathsetmacro{\h}{(\v-60)*.42}\fill[\col!18](\x,.15)rectangle++(1.48,\h);\fill[\col](\x,.15)rectangle++(1.48,.07);\node[font=\small\bfseries]at(\x+.74,\h+.34){\v};\node[font=\scriptsize,text=Muted,align=center]at(\x+.74,-.22){\name};}
+\draw[dashed,Muted!60](0,1.88)--(7.4,1.88);\node[anchor=west,font=\tiny,text=Muted]at(7.43,1.88){70};\draw[dashed,Muted!40](0,.2)--(7.4,.2);\node[anchor=west,font=\tiny,text=Muted]at(7.43,.2){60};\end{tikzpicture}
+\vspace{.14cm}\par\begin{tabular}{@{}lcc@{}}\toprule&mAP@50&mAP@50:95\\\midrule YOLO11m baseline&64.11\%&31.64\%\\C-WBF&66.29\%&33.46\%\\C-WBF + AMCRNet&66.36\%&33.46\%\\C-WBF + PMCNet&\textbf{66.43\%}&\textbf{33.51\%}\\\bottomrule\end{tabular}
+\column{.27\textwidth}\vspace{.3cm}{\color{Muted}\scriptsize BEST POINT ESTIMATE}\par\vspace{.1cm}{\fontsize{28}{30}\selectfont\bfseries\color{Teal}+2.32}\par{\small percentage points\\mAP@50 over baseline}\par\vspace{.28cm}\begin{beamercolorbox}[rounded=true,sep=.5em,wd=\linewidth]{block body}{\small C-WBF alone contributes +2.18 pp; re-scoring adds a smaller further gain.}\end{beamercolorbox}\end{columns}\vspace{.1cm}\begin{center}\smallnote{Held-out RDD2022 test set; identical COCO evaluation protocol.}\end{center}\end{frame}
+
+\begin{frame}{C-WBF leads under a unified comparison protocol}
+\begin{columns}[T,onlytextwidth]
+\column{.62\textwidth}\normalsize
+\begin{tabular}{@{}lrr@{}}\toprule\textbf{Re-evaluated method}&\textbf{mAP@50}&\textbf{mAP@50:95}\\\midrule
+RDD-YOLO&55.00\%&27.70\%\\YOLO9tr&60.70\%&31.60\%\\Ensemble YOLO&62.07\%&31.47\%\\Attention Ensemble&63.01\%&32.21\%\\YOLO11m baseline&64.11\%&31.64\%\\\midrule C-WBF (ours)&66.29\%&33.46\%\\C-WBF + AMCRNet&66.36\%&33.46\%\\C-WBF + PMCNet&\textbf{66.43\%}&\textbf{33.51\%}\\\bottomrule\end{tabular}
+\column{.34\textwidth}\vspace{.3cm}\begin{beamercolorbox}[rounded=true,sep=.65em,wd=.95\linewidth]{block body}{\color{Teal}\scriptsize UNIFIED TEST PROTOCOL}\par\vspace{.12cm}{\small All prior methods are re-evaluated on the same held-out RDD2022 test set, image size, TTA, and COCO metrics.}\end{beamercolorbox}\vspace{.22cm}{\small\color{Muted}As-published scores use different datasets, splits, or taxonomies and are not directly comparable.}\end{columns}
+\end{frame}
+
+\begin{frame}{Gains appear across all four damage classes}
+\begin{columns}[T,onlytextwidth]\column{.73\textwidth}\vspace{.1cm}
+\begin{tikzpicture}[x=1cm,y=1cm]\draw[Line](0,0)--(7,0);\foreach \x/\lab in {0/50,1.5/56,3/62,4.5/68,6/74,7/78}{\draw[Line](\x,-.1)--(\x,3.65);\node[font=\tiny,text=Muted]at(\x,-.25){\lab};}
+\foreach \y/\class/\b/\p/\delta in {3.05/D00/64.70/66.83/+2.13,2.25/D10/61.52/64.32/+2.80,1.45/D20/73.37/75.85/+2.48,.65/D40/56.83/58.72/+1.89}{\node[anchor=east,font=\small\bfseries]at(-.15,\y+.12){\class};\pgfmathsetmacro{\xb}{(\b-50)/4}\pgfmathsetmacro{\xp}{(\p-50)/4}\fill[Blue!75](0,\y+.19)rectangle(\xb,\y+.34);\fill[Teal](0,\y-.02)rectangle(\xp,\y+.13);\node[anchor=west,font=\tiny,text=Blue]at(\xb+.04,\y+.26){\b};\node[anchor=west,font=\tiny,text=Teal]at(\xp+.04,\y+.05){\p};\node[anchor=west,font=\scriptsize\bfseries,text=Orange]at(7.35,\y+.12){\delta\,pp};}\end{tikzpicture}
+\smallnote{AP@50: baseline (blue) vs. C-WBF + PMCNet (teal).}
+\column{.23\textwidth}\vspace{.3cm}\begin{beamercolorbox}[rounded=true,sep=.55em,wd=\linewidth]{block body}{\color{Teal}\bfseries Largest gain: D10}\par\vspace{.08cm}{\fontsize{22}{24}\selectfont\bfseries +2.80}\par{\small pp AP@50}\par\vspace{.18cm}{\small PMCNet AP@50: 66.83 / 64.32 / 75.85 / 58.72\% for D00 / D10 / D20 / D40.}\end{beamercolorbox}\end{columns}\end{frame}
+
+\begin{frame}{Example detections on the held-out test set}
+\vspace{.25cm}\begin{center}\includegraphics[width=.96\linewidth,height=2.8cm,keepaspectratio]{figures/inference.png}\end{center}\vspace{.18cm}\begin{center}\small Ground truth and representative outputs from YOLO11m, C-WBF, AMCRNet, and PMCNet.\end{center}\vspace{.1cm}\begin{center}\smallnote{Illustrative example from the manuscript; aggregate claims use the full 2,395-image test set.}\end{center}\end{frame}
+
+\begin{frame}{The gain is robust; the two re-scorers are comparable}
+\begin{columns}[T,onlytextwidth]\column{.52\textwidth}\vspace{.1cm}{\large\bfseries Paired image-level bootstrap}\par\smallnote{300 resamples; mAP@50 improvement over baseline}\par\vspace{.18cm}\begin{tabular}{@{}lcc@{}}\toprule&95\% CI (pp)&Includes 0?\\\midrule PMCNet&[+1.72,+2.87]&No\\AMCRNet&[+1.66,+2.86]&No\\\bottomrule\end{tabular}\vspace{.2cm}\par\begin{beamercolorbox}[rounded=true,sep=.5em,wd=\linewidth]{block body}\small PMCNet--AMCRNet difference is not significant: mAP@50 CI $[-0.04,+0.13]$ pp.\end{beamercolorbox}
+\column{.44\textwidth}\vspace{.1cm}{\large\bfseries Important interpretation}\par\vspace{.15cm}\begin{beamercolorbox}[rounded=true,sep=.58em,wd=\linewidth]{block body}{\color{Orange}\bfseries Ranking, not probability calibration}\par\vspace{.08cm}{\small Recalibration improves ranking metrics, but test ECE rises from 0.0050 (baseline) to 0.0636 (AMCRNet) and 0.0619 (PMCNet).}\par\vspace{.12cm}{\small These models re-score detections; resulting scores should not be interpreted as calibrated probabilities.}\end{beamercolorbox}\end{columns}\vspace{.15cm}\begin{center}\smallnote{Intervals capture test-image sampling uncertainty, not training-seed variance.}\end{center}\end{frame}
+
+\begin{frame}{Accuracy comes with an inference-time trade-off}
+\begin{columns}[T,onlytextwidth]\column{.62\textwidth}\vspace{.2cm}\begin{tabular}{@{}lrr@{}}\toprule\textbf{Configuration}&\textbf{mAP@50}&\textbf{Latency}\\\midrule YOLO11m baseline&64.11\%&210.7 ms\\Baseline + OSPA&65.09\%&394.0 ms\\Four-detector C-WBF&66.29\%&748.5 ms\\C-WBF + AMCRNet&66.36\%&813.9 ms\\C-WBF + PMCNet&\textbf{66.43\%}&790.3 ms\\\bottomrule\end{tabular}\vspace{.2cm}\par\smallnote{Batch size 1; $768\times768$ with TTA; Tesla P100-16GB. End-to-end inference.}
+\column{.34\textwidth}\vspace{.3cm}\begin{beamercolorbox}[rounded=true,sep=.6em,wd=\linewidth]{block body}{\color{Teal}\bfseries Leaner option}\par\vspace{.1cm}{\fontsize{22}{24}\selectfont\bfseries +0.98 pp}\par{\small mAP@50 over baseline}\par\vspace{.15cm}{\small Baseline + OSPA: 394.0 ms (1.87$\times$ baseline latency), about half of four-detector C-WBF.}\end{beamercolorbox}\end{columns}\vspace{.25cm}\begin{center}{\small\color{Muted}The best configuration depends on the deployment latency budget.}\end{center}\end{frame}
+
+\begin{frame}{Takeaways}
+\begin{columns}[T,onlytextwidth]\column{.66\textwidth}\begin{enumerate}\setlength\itemsep{.4em}\item \textbf{Complementary experts matter more together.} Two specialists underperform alone, yet add useful diversity to fusion.\item \textbf{Class-wise routing turns diversity into accuracy.} C-WBF raises mAP@50 from 64.11\% to 66.29\%.\item \textbf{Post-fusion re-scoring adds a modest gain.} PMCNet reaches 66.43\% mAP@50 and 33.51\% mAP@50:95.\item \textbf{Keep trade-offs visible.} The ensemble is slower, and score re-ranking is not probability calibration.\end{enumerate}\column{.29\textwidth}\vspace{.3cm}\begin{beamercolorbox}[rounded=true,sep=.7em,wd=\linewidth]{block body}{\color{Teal}\scriptsize BOTTOM LINE}\par\vspace{.12cm}{\large\bfseries Geometry-aware specialists + class-aware fusion + train-only re-scoring.}\par\vspace{.2cm}{\small Best result: 66.43\% mAP@50 on RDD2022 test set.}\end{beamercolorbox}\end{columns}\vfill\begin{center}{\Large\bfseries\color{Teal}Thank you}\quad{\small\color{Muted}Questions?}\end{center}\end{frame}
+
+\appendix
+\begin{frame}{Backup: complete C-WBF routing weights}
+\small\begin{tabular}{@{}lcccl@{}}\toprule\textbf{Class}&\textbf{Sources}&\textbf{Weights (same order)}&$\boldsymbol{\tau_c}$&\textbf{Morphology}\\\midrule D00&BL, DH, HP, CS&1.50, .90, .80, 1.00&.62&longitudinal\\D10&BL, DH, HP, CS&1.50, .90, .80, 1.00&.62&transverse\\D20&BL, DH, HP, CS&1.00, 1.50, 1.00, .85&.60&branching alligator\\D40&BL, DH, HP&1.00, 1.00, 1.50&.55&compact pothole\\\bottomrule\end{tabular}\vspace{.4cm}\par\smallnote{Validation-set search selected source subsets, weights, and class IoU thresholds. Global skip-box threshold: $\sigma=0.001$.}\end{frame}
+
+\begin{frame}{Backup: controlled design checks}
+\begin{columns}[T,onlytextwidth]\column{.48\textwidth}{\large\bfseries HyperPatch injection location}\par\vspace{.2cm}\scriptsize\setlength{\tabcolsep}{3pt}\begin{tabular}{@{}lcc@{}}\toprule&L10 bottleneck&Neck P3\\\midrule Tokens&25&400\\Attention entropy $H_n$&.392&.764\\mAP@50:95&32.46\%&31.62\%\\\bottomrule\end{tabular}\vspace{.18cm}\par\small Moving to the higher-resolution layer lowered mAP@50:95 by 0.84 pp.\column{.48\textwidth}{\large\bfseries C-WBF choices}\par\vspace{.2cm}\begin{itemize}\setlength\itemsep{.35em}\item Using $\sigma=.001$ rather than .004: +0.83\% mAP@50 on validation.\item Routing OSPA to D20: a further +0.10\% mAP@50 on validation.\item These are validation-set results, not test-set gains.\end{itemize}\end{columns}\end{frame}
+
+\begin{frame}{Backup: calibration metrics and interpretation}
+\small\begin{tabular}{@{}lcccc@{}}\toprule\textbf{Method}&\textbf{ECE}&\textbf{MCE}&\textbf{Brier}&\textbf{NLL}\\\midrule Baseline&.0050&.1392&.0255&.0965\\C-WBF&.0066&.1803&.0260&.0975\\C-WBF + AMCRNet&.0636&.1219&.0300&.1381\\C-WBF + PMCNet&.0619&.3139&.0388&.1448\\\bottomrule\end{tabular}\vspace{.4cm}\par\begin{beamercolorbox}[rounded=true,sep=.65em,wd=\linewidth]{block body}\textbf{Interpretation:} post-fusion models optimize ranking quality under a low skip-box threshold. They improve detection AP but do not yield calibrated probabilities; calibration metrics generally worsen after re-scoring.\end{beamercolorbox}\vspace{.2cm}\smallnote{Test set; IoU = 0.50; 15 bins.}\end{frame}
+
+\begin{frame}{Backup: confusion analysis}
+\centering\vspace{.12cm}\includegraphics[width=.96\linewidth,height=4.55cm,keepaspectratio]{figures/confusion_matrix_comparison.png}\vspace{.12cm}\smallnote{Row-normalised confusion matrices; Hungarian matching; IoU $\geq0.50$. Baseline, C-WBF + PMCNet, and C-WBF + AMCRNet.}\end{frame}
+
+\begin{frame}{Backup: individual specialist results}
+\small\begin{tabular}{@{}lrrrr@{}}\toprule\textbf{Model}&\textbf{Precision}&\textbf{Recall}&\textbf{F1}&\textbf{mAP@50}\\\midrule YOLO11m baseline&68.29\%&59.54\%&63.62\%&64.11\%\\GatedDyHead&68.51\%&59.10\%&63.46\%&63.87\%\\GatedHyperPatch-L10&65.61\%&60.35\%&62.87\%&62.82\%\\CrackSurgeon-OSPA&67.66\%&60.29\%&63.76\%&64.38\%\\C-WBF&\textbf{68.74\%}&61.19\%&64.75\%&66.29\%\\C-WBF + AMCRNet&67.54\%&62.26\%&\textbf{64.79\%}&66.36\%\\C-WBF + PMCNet&66.84\%&\textbf{62.81\%}&64.76\%&\textbf{66.43\%}\\\bottomrule\end{tabular}\vspace{.3cm}\par\smallnote{RDD2022 held-out test set, unified protocol. Best per metric bolded.}\end{frame}
+\begin{frame}{Selected references}
+\begin{columns}[T,onlytextwidth]
+\column{.49\textwidth}
+\small
+\begin{itemize}\setlength\itemsep{.4em}
+\item Arya et al. \emph{RDD2022}: A Multi-national Image Dataset for Automatic Road Damage Detection. IEEE Big Data, 2022, pp. 6458--6465.
+\item Dai et al. \emph{Dynamic Head: Unifying Object Detection Heads with Attentions}. CVPR, 2021, pp. 7373--7382.
+\item Nickel and Kiela. \emph{Poincar\'{e} Embeddings for Learning Hierarchical Representations}. NeurIPS, 2017.
+\item Bachlechner et al. \emph{ReZero is All You Need: Fast Convergence at Large Depth}. arXiv:2003.04887, 2020.
+\end{itemize}
+\column{.49\textwidth}
+\small
+\begin{itemize}\setlength\itemsep{.4em}
+\item Solovyev et al. \emph{Weighted Boxes Fusion: Ensembling Boxes from Different Object Detection Models}. Image and Vision Computing, 107, 104117, 2021.
+\item Chen and Guestrin. \emph{XGBoost: A Scalable Tree Boosting System}. KDD, 2016, pp. 785--794.
+\item Ultralytics. \emph{YOLO11 Documentation}, 2024.
+\end{itemize}
+\end{columns}
+\end{frame}
+\end{document}

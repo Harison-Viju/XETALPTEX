@@ -1,0 +1,89 @@
+
+% ------------------ Literature Survey ------------------
+\section{Literature Survey}
+
+This section reviews recent advances in road damage detection, highlighting state-of-the-art methodologies evaluated on standard datasets such as RDD2022. The selected literature encompasses innovative ensemble strategies, attention-mechanism enhancements, and lightweight architectures designed to optimize the balance between detection accuracy and computational efficiency. Each paper is summarized by detailing its core methodology, strengths, limitations, and reported performance metrics.
+
+\subsection*{Paper 1: Ensemble YOLO for Generalized Detection}
+
+Khor et al.~\cite{ref:khor2025ensemble} introduce a generalized real-time road damage detection system utilizing an ensemble of YOLO architectures. The study systematically integrates YOLOv5mu, YOLOv8m, and YOLOv8x models to handle diverse road conditions across multiple countries. To address challenges posed by varying image resolutions, the authors employ an upsampling technique specifically tailored for high-resolution images, slicing them into segments to improve the learning of localized damage features.
+
+A significant advantage of this ensemble system is its robustness and adaptability to cross-country domain shifts. By combining multiple YOLO variants and refining the dataset, the framework captures a comprehensive range of damage semantics. The targeted augmentation ensures that minor defects within large-scale images are not overlooked, resulting in a balanced multi-region detection capability.
+
+The primary limitation involves the inherent computational burden of ensemble models. Stacking multiple deep architectures, particularly the computationally heavy extra-large variants, drastically increases inference latency. Consequently, maintaining real-time processing speeds requires careful restriction of the ensemble combination, precluding the use of multiple heavy models simultaneously.
+
+In terms of performance, the optimized ensemble configuration achieved an F1 score of 0.6849 for multi-region detection on the RDD2022 dataset, maintaining a practical inference speed of 0.1642 seconds per image.
+
+\subsection*{Paper 2: Attention-Enhanced Ensemble Learning}
+
+Wang et al.~\cite{ref:wang2024ensemble} propose an ensemble learning approach anchored by the YOLOv5 network, augmented with specific attention mechanisms. The methodology uniquely constructs distinct detectors by incorporating Squeeze-and-Excitation (SE) and Coordinate Attention (CA) blocks into the base model. This ensemble operates in conjunction with Test Time Augmentation (TTA) to process images across various scales and alignments, targeting both routine pavement distress and severe disaster-induced damage.
+
+The methodology's main strength lies in its simplified yet highly effective training pipeline. Instead of varying hyperparameters or using diverse training subsets, the researchers achieved complementary model strengths purely through the architectural divergence provided by the distinct attention modules. This strategy effectively highlights different semantic features, excelling in detecting complex disaster-related obstructions and collapses.
+
+However, integrating an ensemble approach with test-time augmentation inherently compounds the computational cost during the inference phase. Processing scaled and flipped inputs through three parallel networks slows down the detection speed significantly, rendering the full system more appropriate for offline analysis rather than instantaneous, edge-device application.
+
+Evaluated on the Global Road Damage Detection Challenge (GRDDC) datasets, the attention-enhanced ensemble delivered highly competitive results, attaining F1-scores of 69.12\% on Test1 and 67.72\% on Test2.
+
+\subsection*{Paper 3: RDD-YOLO Algorithm}
+
+Li et al.~\cite{ref:li2024rddyolo} present RDD-YOLO, an enhanced iteration of the YOLOv8 architecture customized for pavement defect recognition. The modifications include embedding a Simple Attention Mechanism (SimAM) into the backbone to filter out background noise and emphasize crucial damage patterns. Furthermore, traditional convolutional modules in the neck are substituted with GhostConv blocks, and nearest-neighbor upsampling is replaced with more precise bilinear interpolation.
+
+The core advantage of RDD-YOLO is its ability to boost detection accuracy without inflating the model's footprint. The GhostConv integration successfully trims redundant parameters and lowers computational complexity, while the bilinear interpolation ensures that delicate spatial details of narrow cracks are preserved during feature map scaling.
+
+Despite these architectural optimizations, the model relies on the heavyweight YOLOv8x as its foundational baseline. As a result, the overall parameter count and Floating-Point Operations per Second (FLOPs) remain substantial. This heavy baseline structure might present obstacles for deployment on resource-constrained hardware where strict real-time performance is mandated.
+
+Experimental evaluations on the RDD2022 validation split demonstrate an mAP@50 of 62.5\%, marking a 2.6\% improvement over the standard YOLOv8x. Furthermore, the model secured an F1 score of 69.6\% on the test dataset.
+
+\subsection*{Paper 4: YOLO9tr Lightweight Architecture}
+
+Youwai et al.~\cite{ref:youwai2024yolo9tr} introduce YOLO9tr, a highly efficient object detection model derived from the YOLOv9s baseline. The architecture is engineered to include a Partial Self-Attention (PSA) block preceding the detection head, refining the feature maps by emphasizing edge and boundary characteristics critical for crack detection. The model was trained on an expanded classification schema comprising seven distinct damage categories, including unique classes like blurred crosswalks and faded lane markings.
+
+The defining strength of YOLO9tr is its exceptional computational efficiency paired with robust precision. By stripping away auxiliary training modules found in larger architectures and capitalizing on the PSA block, the model achieves high-fidelity detection while remaining remarkably lightweight. This design translates to blisteringly fast inference speeds, ideal for continuous video surveillance.
+
+A notable limitation of this research is the dataset's class imbalance, particularly regarding the newly introduced blur and pothole categories, which could introduce bias during training. Additionally, the authors noted that applying the same PSA modifications to significantly larger baseline models (e.g., YOLO9e) yielded diminishing returns, indicating the enhancement is most impactful for compact architectures.
+
+Performance metrics highlight a strong mAP@50 of 65.5\% alongside a phenomenal frame rate of up to 136 FPS, showcasing superior real-time viability compared to heavier state-of-the-art counterparts.
+
+\subsection*{Summary of Reviewed Methods}
+
+Table~\ref{tab:lit_survey_rdd2022} collates the essential characteristics, primary advantages, structural limitations, and evaluation metrics of the examined road damage detection frameworks. The comparison illustrates the field's trajectory toward integrating attention mechanisms and ensemble techniques to navigate the continuous trade-off between detection precision and real-time operational efficiency.
+
+\begin{table}[h!]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\setlength{\tabcolsep}{4pt}
+\caption{Summary of literature on road damage detection methods.}
+\label{tab:lit_survey_rdd2022}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|p{2.8cm}|p{0.8cm}|p{5.0cm}|p{3.2cm}|p{3.2cm}|p{3.4cm}|}
+\hline
+\textbf{Paper [Ref]} & \textbf{Year} & \textbf{Methodology} & \textbf{Key Advantage} & \textbf{Main Limitation} & \textbf{Performance} \\
+\hline\hline
+Ensemble YOLO~\cite{ref:khor2025ensemble} & 2025 &
+Ensemble of YOLOv5mu, YOLOv8m, and YOLOv8x trained with targeted high-resolution image upsampling. &
+Generalizes effectively across diverse cross-country road conditions with balanced accuracy and speed. &
+Stacking multiple deep models, especially extra-large variants, results in high inference costs. &
+F1-score: 68.49\%; Inference speed: 0.1642s (RDD2022). \\
+\hline
+Attention Ensemble~\cite{ref:wang2024ensemble} & 2024 &
+YOLOv5-based ensemble enhanced with SE and CA attention blocks, paired with Test Time Augmentation (TTA). &
+Simple training pipeline utilizing attention mechanisms to generate complementary detection strengths. &
+Combined use of an ensemble and TTA significantly lowers inference speed, favoring offline analysis. &
+F1-score: 69.12\% (Test1) and 67.72\% (Test2) on GRDDC datasets. \\
+\hline
+RDD-YOLO~\cite{ref:li2024rddyolo} & 2024 &
+YOLOv8x baseline improved via SimAM in the backbone, GhostConv modules, and bilinear interpolation. &
+Preserves delicate spatial details of defects while minimizing redundant parameters via GhostConv. &
+Reliance on the heavyweight YOLOv8x baseline retains high FLOPs, challenging edge deployment. &
+mAP@50: 62.5\%; F1-score: 69.6\% on RDD2022. \\
+\hline
+YOLO9tr~\cite{ref:youwai2024yolo9tr} & 2024 &
+Lightweight YOLOv9s derivative integrating a Partial Self-Attention (PSA) block before the detection head. &
+Exceptional inference speed and computational efficiency; expands detection to 7 unique damage classes. &
+Class imbalances in the extended dataset; PSA benefits diminish when applied to larger baseline models. &
+mAP@50: 65.5\%; Extremely fast frame rate up to 136 FPS. \\
+\hline
+\end{tabular}%
+}
+\end{table}

@@ -1,0 +1,901 @@
+% ============================================================
+%  Road Damage Detection using Class-wise Ensemble Fusion
+%  and Confidence Recalibration
+%  CVIP 2026 Submission — Springer LNCS format
+%
+%  HOW TO COMPILE ON OVERLEAF:
+%  1. Create new project from Springer LNCS template
+%     (overleaf.com/latex/templates/springer-lecture-notes-in-computer-science/kzwwpvhwnvfj)
+%  2. Replace main.tex content with this file
+%  3. Upload `reference.bib` and the following figures:
+%       Figures/figure1.png   <- Figure 1  (overall pipeline)
+%       Figures/figure6.png   <- Figure 2  (CrackSurgeon OSPA module)
+%       Figures/figure9.png   <- Figure 3  (AMCRNet recalibration pipeline)
+%       Figures/inference.png <- Figure 4  (qualitative results)
+%  4. Verify your email addresses in the author block
+%     before submission.
+% ============================================================
+\documentclass[runningheads]{llncs}
+
+\usepackage[T1]{fontenc}
+\usepackage{silence}
+\WarningFilter{amsmath}{Unable to redefine math accent}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{bm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+
+% ---- convenience macros ----
+\newcommand{\etal}{\textit{et al}.}
+\newcommand{\eg}{\textit{e.g}.}
+\newcommand{\ie}{\textit{i.e}.}
+\newcommand{\cf}{\textit{cf}.}
+\newcommand{\mapfifty}{mAP@50}
+\newcommand{\mapfull}{mAP@50:95}
+
+% ============================================================
+
+\begin{document}
+% ============================================================
+
+\title{Road Damage Detection Using Class-wise\texorpdfstring{\\}{ }
+Ensemble Fusion and Confidence Recalibration}
+
+\titlerunning{Road Damage Detection: Ensemble Fusion and Recalibration}
+
+\author{Harison Viju\inst{1}\orcidID{0009-0003-2850-9853} \and
+        Madhu S. Nair\inst{1}\orcidID{0000-0001-6039-5727}}
+
+\authorrunning{H. Viju and M.S. Nair}
+
+\institute{%
+  \textsuperscript{1}Artificial Intelligence \& Computer Vision Lab,
+           Department of Computer Science,
+           Cochin University of Science and Technology (CUSAT),
+           Kochi -- 682022, Kerala, India\\
+           \email{harison2002@pg.cusat.ac.in}\\
+           \email{msn@cusat.ac.in}}
+
+\maketitle
+
+% ============================================================
+\begin{abstract}
+The four principal categories of road surface damage --- longitudinal cracks,
+transverse cracks, alligator cracking, and potholes --- differ so markedly in
+shape and scale that a single detection model inevitably develops blind spots:
+a YOLO checkpoint that is well-tuned for thin elongated cracks will tend to
+underperform on compact potholes, and no fixed weight set distributes
+representational capacity equally across all four morphologies simultaneously.
+We address this through a three-stage pipeline evaluated on the RDD2022
+benchmark (23,767 annotated images from seven countries).
+Three lightweight attention modules are surgically embedded into a shared
+YOLO11m backbone through learnable ReZero residual gates ---
+\textit{GatedDyHead} for sequential scale, spatial, and task attention at
+the neck pyramid levels; \textit{GatedHyperPatch-L10} for
+Poincar\'{e}-ball distance attention over a patch grid at the backbone
+bottleneck; and \textit{CrackSurgeon-OSPA} for oriented stripe pooling
+in four geometric directions matched to crack morphology.
+Their predictions are merged by a class-wise Weighted Box Fusion strategy
+(\textbf{C-WBF}) that assigns each damage category its own source subset,
+model weights, and IoU threshold, with a permissive skip-box threshold
+($\sigma{=}0.001$) to keep borderline true positives in the candidate pool.
+A final recalibration stage re-scores the merged detections using either
+\textbf{AMCRNet} (a three-layer MLP) or \textbf{PMCNet} (an XGBoost
+classifier), both trained exclusively on training-set predictions.
+The YOLO11m baseline achieves 64.11\%~\mapfifty.
+CrackSurgeon-OSPA is the only surgical specialist to exceed the baseline
+($+0.27\%$). C-WBF reaches \textbf{66.29\%}~\mapfifty{}, improving on
+the YOLO11m baseline by ($+2.18$) percentage points.
+Post-fusion recalibration yields \textbf{66.43\%}~\mapfifty{}
+(\textbf{33.51\%}~\mapfull{}) with PMCNet ($+2.32\%$ over the baseline)
+and \textbf{66.36\%}~\mapfifty{} (\textbf{33.46\%}~\mapfull{}) with
+AMCRNet ($+2.25\%$), without retraining any component model.
+
+\keywords{Road Damage Detection  \and
+YOLO11m \and Class-wise Ensemble Fusion \and Weighted Box Fusion \and
+Hyperbolic Attention \and Confidence Recalibration \and Oriented Stripe Pooling}
+\end{abstract}
+
+% ============================================================
+\section{Introduction}
+\label{sec:intro}
+% ============================================================
+
+Crumbling road surfaces are not only a maintenance concern but also a
+significant safety risk, contributing to vehicle accidents and increasing
+infrastructure costs~\cite{maeda2022rdd2022}.
+Traditional inspection methods rely on manual surveys, which are slow,
+difficult to standardise, and often inconsistent across inspectors.
+As a result, camera-based detection has emerged as a scalable alternative,
+with the YOLO family of single-stage detectors offering a strong balance
+between accuracy and inference speed~\cite{bochkovskiy2020yolov4}.
+
+However, YOLO models often struggle on datasets with diverse damage types,
+where a single checkpoint cannot perform uniformly across all categories.
+These categories pose distinct structural challenges for detection,
+leading to consistent per-class performance imbalances on RDD2022~\cite{maeda2022rdd2022}.
+While ensemble methods can mitigate this issue~\cite{solovyev2021wbf},
+existing approaches typically apply uniform fusion strategies without
+accounting for class-specific model strengths.
+Additionally, low-confidence but valid detections are often discarded
+before fusion, and confidence scores remain uncalibrated after merging.
+
+This work makes four contributions.
+\begin{itemize}
+  \item \textbf{Surgical attention injection via ReZero gating.}
+    Three YOLO11m specialist variants are built by embedding lightweight
+    attention modules through learnable ReZero gates~\cite{bachlechner2020rezero}.
+    This design preserves COCO pre-trained weights at initialisation and makes
+    it possible to attribute accuracy changes to individual modules through
+    controlled experiments --- something that full architectural retraining
+    cannot provide.
+  \item \textbf{Class-wise Weighted Box Fusion (C-WBF).}
+    We introduce the first class-aware fusion strategy applied to RDD2022.
+    Rather than assigning uniform weights across all damage categories, C-WBF
+    routes each class to the model subset whose architecture best suits its
+    geometry, with per-class IoU thresholds determined by validation-set search.
+  \item \textbf{Post-fusion confidence recalibration.}
+    Two recalibrators --- \textbf{PMCNet} (XGBoost) and \textbf{AMCRNet}
+    (a three-layer MLP) --- are trained on an identical 20-dimensional feature
+    set derived from training-set C-WBF outputs.
+    Holding the feature representation constant isolates the contribution of
+    model family --- gradient-boosted trees versus a neural MLP --- to
+    post-fusion recalibration quality.
+  \item \textbf{Design validation through a controlled ablation.}
+    An injection-layer ablation establishes an \emph{Abstraction Principle}:
+    Poincar\'{e}-ball attention achieves discriminative token separation only
+    at compact, semantically abstract feature maps where spatial redundancy
+    is low enough for inter-token hyperbolic distances to remain meaningful.
+\end{itemize}
+
+All results are reported under a single unified evaluation protocol ---
+image resolution $768{\times}768$ pixels, test-time augmentation (TTA) at
+three scales with horizontal flip, detection confidence threshold of 0.001,
+IoU overlap threshold of 0.5 --- on the held-out RDD2022 test set using the
+COCO evaluation standard.
+
+% ============================================================
+\section{Related Work}
+\label{sec:related}
+% ============================================================
+
+\paragraph{Single-stage detectors for road damage.}
+The YOLO family has remained a dominant framework for road-damage detection
+since YOLOv3~\cite{bochkovskiy2020yolov4}.
+Li~\etal~\cite{li2024rddyolo} enhance YOLOv8x with SimAM attention,
+GhostConv, and bilinear upsampling, reporting 62.5\%~\mapfifty{} on the
+RDD2022 validation split.
+Youwai~\etal~\cite{youwai2024yolo9tr} introduce partial self-attention
+in YOLOv9s and train on a seven-class dataset combining RDD2022
+with Thailand pavement images, achieving 65.5\%~\mapfifty{} at
+high speed.
+However, both approaches rely on full retraining, limiting the ability to
+isolate the contribution of individual modules.
+
+\paragraph{Ensemble methods.}
+Ensemble approaches combine multiple detectors to improve robustness.
+Khor~\etal~\cite{khor2025ensemble} fuse YOLOv5mu, YOLOv8m, and YOLOv8x,
+reporting an F1 score of 68.49\% under the CRDDC protocol and achieving
+62.07\%~\mapfifty{} under a unified evaluation setting.
+Wang~\etal~\cite{wang2024attention} combine attention-augmented YOLOv5
+variants using test-time augmentation, reporting F1 scores above 67\%.
+In both cases, fusion remains class-agnostic and does not exploit
+model-specific strengths for different damage types.
+
+\paragraph{Research gaps.}
+Existing ensemble methods treat all damage categories uniformly,
+ignoring the natural complementarity between specialist models.
+Similarly, most approaches integrate attention through full retraining,
+discarding pre-trained representations and obscuring the contribution of
+individual modules.
+Surgical injection via residual gating offers a more controlled alternative
+but has not been explored in this domain.
+Another key limitation is confidence calibration: fused detections often
+retain uncorrected scores that do not reflect true detection quality.
+No prior work explicitly addresses this through post-fusion
+box-level recalibration.
+
+% ============================================================
+\section{Proposed Method}
+\label{sec:method}
+% ============================================================
+The proposed pipeline addresses the morphological heterogeneity of road
+damage through three sequential stages, illustrated in
+Fig.~\ref{fig:pipeline}.
+In \textbf{Stage~1}, three lightweight attention modules are surgically
+injected into a shared YOLO11m backbone via ReZero residual
+gating~\cite{bachlechner2020rezero}, producing three specialist variants ---
+GatedDyHead, GatedHyperPatch-L10, and CrackSurgeon-OSPA --- each targeting
+a distinct geometric property of road damage while preserving the COCO
+pre-trained representations of the base model.
+In \textbf{Stage~2}, the predictions of all four models (the three specialists
+and the unmodified baseline) are fused through a Class-wise Weighted Box
+Fusion strategy (C-WBF), which routes each damage class to the source
+subset best suited to its morphology and uses a permissive skip-box
+threshold to recover low-confidence true-positive detections that
+single-model inference would otherwise suppress.
+In \textbf{Stage~3}, a post-fusion recalibrator re-ranks the fused
+detection pool by predicted true-positive probability, correcting the
+miscalibrated confidence scores that WBF produces at a low skip-box
+threshold.
+Two complementary recalibrators are evaluated in this stage ---
+AMCRNet, a three-layer MLP, and PMCNet, an XGBoost classifier --- both
+trained exclusively on training-set predictions to maintain a strictly
+leakage-free evaluation protocol.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth,height=0.60\textheight,keepaspectratio]{Figures/figure1.png}
+  \caption{Three-stage road damage detection pipeline.
+    BL\,=\,Baseline YOLO11m, DH\,=\,GatedDyHead,
+    HP\,=\,GatedHyperPatch-L10, CS\,=\,CrackSurgeon-OSPA.}
+  \label{fig:pipeline}
+\end{figure}
+
+% -----------------------------------------------------------
+\subsection{Base Model and Surgical Injection Protocol}
+\label{sec:injection}
+% -----------------------------------------------------------
+
+All specialist variants share a YOLO11m backbone~\cite{ultralytics2024yolo11}
+(20.0M parameters, 67.7~GFLOPs at $S{=}640$), which uses a C2PSA backbone
+bottleneck followed by a three-level feature pyramid neck producing detection
+heads at strides 8, 16, and~32.
+Injection is restricted to four layers: the C2PSA backbone bottleneck (L10)
+and the three neck pyramid outputs P3, P4, P5 (L16, L19, L22).
+
+For a pre-trained layer output $f_\ell(\mathbf{X})$ and injected module
+$M_\ell$, the specialist output is:
+\begin{equation}
+  \tilde{f}_\ell(\mathbf{X}) =
+    f_\ell(\mathbf{X}) + g_\ell \cdot M_\ell\!\left(f_\ell(\mathbf{X})\right),
+  \label{eq:rezero}
+\end{equation}
+where $g_\ell$ is a learnable scalar gate initialised near zero and bounded
+above by~0.5, following the ReZero principle~\cite{bachlechner2020rezero},
+ensuring the pre-trained residual always dominates at initialisation.
+The three gate parameterisations used across the specialist modules are:
+\begin{equation}
+  g^{\text{DH}}_\ell = \operatorname{clip}(\alpha_\ell,\,0,\,0.5),\quad
+  g^{\text{HP}} = 0.5\,\sigma(\alpha^{\text{raw}}),\quad
+  g^{\text{OSPA}}_\ell = 0.35\,\sigma(\gamma_\ell),
+  \label{eq:gates}
+\end{equation}
+with $\alpha_\ell$ initialised to~$0.01$, $\alpha^{\text{raw}}$ initialised
+to~$0.0$ (giving $g{\approx}0.0025$), and $\gamma_\ell$ initialised
+to~$-2.0$ (giving $g{\approx}0.042$), ensuring all branches contribute
+negligibly at epoch~0.
+Table~\ref{tab:shapes} documents the tensor dimensions at each injection point.
+
+\begin{table}[t]
+\centering
+\caption{Injection-point tensor shapes ($S{=}640$ training resolution)
+and module assignments. All injected modules preserve input shape.}
+\label{tab:shapes}
+\small
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{|l|l|c|l|c|}
+\hline
+\textbf{Layer} & \textbf{Role} & \textbf{Channel} & \textbf{Tensor Shape} & \textbf{Module(s)} \\
+\hline\hline
+L10 & C2PSA backbone bottleneck & 256 & $B{\times}256{\times}20{\times}20$ & HP \\
+\hline
+L16 & Neck P3 (small objects)   & 256 & $B{\times}256{\times}80{\times}80$ & DH, OSPA \\
+\hline
+L19 & Neck P4 (medium objects)  & 512 & $B{\times}512{\times}40{\times}40$ & DH, OSPA \\
+\hline
+L22 & Neck P5 (large objects)   & 512 & $B{\times}512{\times}20{\times}20$ & DH \\
+\hline
+\end{tabular}%
+}
+\end{table}
+All base weights remain trainable during the 40-epoch fine-tuning phase,
+as restricting gradients to the injected modules alone gave inferior results
+in preliminary experiments.
+Each specialist adds only a small parameter overhead relative to the base
+model: $+655$K for GatedDyHead, $+220$K for GatedHyperPatch-L10, and
+$+180$K for CrackSurgeon-OSPA, with the largest increase capped at
+$+3.2\%$.
+Consequently, the full four-model ensemble contains approximately 21.1M
+unique parameters, rather than $4{\times}20.0$M.
+
+% -----------------------------------------------------------
+\subsection{Stage 1: Specialist Variants}
+\label{sec:stage1}
+% -----------------------------------------------------------
+
+\paragraph{GatedDyHead.}
+Inserted at neck pyramid outputs P3, P4, P5 (layers 16, 19, 22).
+Given $\mathbf{X} \in \mathbb{R}^{B \times C \times H \times W}$, three
+sequential sub-modules are applied~\cite{dai2021dyhead}:
+\begin{align}
+  \text{SA}(\mathbf{X}) &= \mathbf{X} \odot \sigma_H\!\bigl(\text{FC}(\text{GAP}(\mathbf{X}))
+    {+} \text{FC}(\text{GMP}(\mathbf{X}))\bigr), \label{eq:sa}\\
+  \text{SP}(\mathbf{X}) &= \mathbf{X} \odot \sigma_H\!\bigl(\text{BN}(
+    \text{DWConv}_{7\times7}(\mathbf{X}))\bigr), \label{eq:sp}\\
+  \text{TA}(\mathbf{X}) &= \mathbf{X} \odot \sigma\!\bigl(
+    \text{FC}_2(\text{ReLU}(\text{FC}_1(\text{GAP}(\mathbf{X}))))\bigr), \label{eq:ta}
+\end{align}
+with $\text{DyHead}(\mathbf{X}) = \text{TA}(\text{SP}(\text{SA}(\mathbf{X})))$,
+where SA, SP, and TA denote scale-aware, spatial-aware, and task-aware attention
+respectively; $\odot$ denotes element-wise multiplication; GAP and GMP are
+global average and global max pooling; BN is batch normalisation;
+$\text{DWConv}_{7\times7}$ is a depth-wise convolution with a $7{\times}7$ kernel;
+FC and $\text{FC}_{1,2}$ are fully connected projection layers;
+$\sigma_H$ is the hard-sigmoid activation; and $\sigma$ is the standard sigmoid.
+The ReZero gate converges to $g \approx 0.092$--$0.100$, confirming a genuine
+but conservative contribution.
+
+\paragraph{GatedHyperPatch-L10.}
+Inserted at the C2PSA backbone bottleneck (layer~10).
+The feature map is reduced to $d{=}128$ hidden channels and patchified with
+patch size $p{=}4$ into a $5{\times}5$ spatial grid of $N_p{=}25$ patch
+tokens at~$\mathcal{S}_{640}$ (the C2PSA backbone bottleneck operates at
+$20{\times}20$ at stride~32 for a $640{\times}640$ input; patch size
+$p{=}4$ divides this evenly into $5{\times}5 = 25$ tokens).
+Queries and keys are projected to the Poincar\'{e}
+ball~\cite{nickel2017poincare} with learnable curvature $c \in [0.1,\,5.0]$:
+\begin{equation}
+  A_{ij} = \operatorname{softmax}_j\!\left(
+    \frac{-d_{\mathbb{H}}\!\left(\mathbf{q}_i^{\mathbb{H}},\,
+      \mathbf{k}_j^{\mathbb{H}}\right)}{\tau}
+    + \mathcal{M}_{ij}\right),
+  \label{eq:hyper_attn}
+\end{equation}
+where $\mathbf{q}_i^{\mathbb{H}}$ and $\mathbf{k}_j^{\mathbb{H}}$ are the
+query and key vectors of patch tokens $i$ and $j$ projected onto the
+Poincar\'{e} ball; $d_{\mathbb{H}}(\cdot,\cdot)$ is the Poincar\'{e} distance
+measuring hyperbolic dissimilarity between patch representations; $\tau$ is a
+learnable temperature parameter governing the sharpness of the attention
+distribution; and $\mathcal{M}_{ij}$ is a local $3{\times}3$ window mask that
+suppresses diffuse global attention and encourages spatially coherent feature
+aggregation.
+To the best of our knowledge, this is the first application of hyperbolic
+geometry to a YOLO neck for road-damage detection.
+An injection-layer ablation confirmed that higher-resolution insertion points
+underperform despite more tokens, establishing an \emph{Abstraction Principle}:
+hyperbolic transformations are most effective on semantically abstract,
+low-resolution representations where spatial redundancy is sufficiently low to
+permit discriminative token differentiation.
+The gate converges to $g \approx 0.010$.
+
+\paragraph{CrackSurgeon-OSPA.}
+Inserted at P3 and P4 (layers 16, 19).
+The input $\mathbf{X}$ is first projected to a reduced channel depth.
+The normalised feature map is defined as
+\begin{equation}
+  \tilde{\mathbf{X}} = \operatorname{SiLU}\!\left(\operatorname{BN}\!\left(\operatorname{Conv}_{1\times1}(\mathbf{X})\right)\right).
+\end{equation}
+Four directional context maps are then computed:
+\begin{align}
+  C_H   &= \Bigl(\tfrac{1}{W}\textstyle\sum_{j=1}^{W}
+             \tilde{X}_{:,:,:,j}\Bigr)\otimes\mathbf{1}_W,\quad
+  C_V    = \Bigl(\tfrac{1}{H}\textstyle\sum_{i=1}^{H}
+             \tilde{X}_{:,:,i,:}\Bigr)\otimes\mathbf{1}_H,
+             \label{eq:hv}\\
+  C_{D1} &= \operatorname{DWConv}_{9\times9}(\tilde{\mathbf{X}};\,K_{\nearrow}),\quad
+  C_{D2}  = \operatorname{DWConv}_{9\times9}(\tilde{\mathbf{X}};\,K_{\searrow}),
+             \label{eq:diag}\\
+  F      &= \bar{w}_1 C_H + \bar{w}_2 C_V + \bar{w}_3 C_{D1} + \bar{w}_4 C_{D2},\quad
+  \bar{\mathbf{w}} = \operatorname{softmax}(\mathbf{w}).
+             \label{eq:fusion_ospa}
+\end{align}
+$C_H$ and $C_V$ are horizontal and vertical stripe pooling maps obtained by
+averaging $\tilde{\mathbf{X}}$ along the spatial width and height axes
+respectively, then tiling back to the original spatial resolution via
+outer-product broadcast ($\otimes\,\mathbf{1}_W$ and $\otimes\,\mathbf{1}_H$).
+$C_{D1}$ and $C_{D2}$ are diagonal context maps produced by depth-wise
+convolutions with a fixed anti-diagonal kernel $K_{\nearrow}$ (encoding
+$+45^{\circ}$ structure) and a fixed main-diagonal kernel $K_{\searrow}$
+(encoding $-45^{\circ}$ structure).
+$\mathbf{w} \in \mathbb{R}^4$ is a learnable weight vector; its
+softmax-normalised form $\bar{\mathbf{w}}$ ensures a convex combination of
+the four directional responses.
+The four pooling orientations ($0^{\circ}$, $90^{\circ}$, $+45^{\circ}$,
+$-45^{\circ}$) directly correspond to the principal morphological directions
+of D00 (longitudinal), D10 (transverse), and the diagonal branching geometry
+of D20.
+CrackSurgeon-OSPA is the \emph{only} surgical specialist to surpass the
+baseline in standalone evaluation ($+0.27\%$), confirming that
+morphology-aligned geometric priors avoid the cold-start instability that
+affects modules with randomly initialised learned projections.
+The gate converges to $g \approx 0.052$.
+Figure~\ref{fig:ospa} illustrates the module architecture.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth,height=0.50\textheight,keepaspectratio]{Figures/figure6.png}
+  \caption{CrackSurgeon-OSPA module: four-directional stripe pooling
+    ($0^{\circ}$, $90^{\circ}$, $\pm45^{\circ}$) aggregated via learnable
+    softmax fusion and gated residual injection.}
+  \label{fig:ospa}
+\end{figure}
+
+% -----------------------------------------------------------
+\subsection{Stage 2: Class-wise Weighted Box Fusion (C-WBF)}
+\label{sec:stage2}
+% -----------------------------------------------------------
+
+Instead of a single class-agnostic fusion rule, C-WBF assigns each class $c$
+a dedicated source subset $\mathcal{M}_c$, weight vector $\mathbf{w}_c$, and
+IoU threshold $\tau_c$~\cite{solovyev2021wbf}.
+For a fusion cluster with source weight $w_i$ and confidence $s_i$:
+\begin{equation}
+  \omega_i = w_i s_i,\quad
+  \mathbf{b}^{\star} = \frac{\sum_i \omega_i \mathbf{b}_i}{\sum_i \omega_i},\quad
+  s^{\star} = \frac{\sum_i \omega_i}{\sum_i w_i}.
+  \label{eq:wbf}
+\end{equation}
+Here, $w_i$ is the source model weight assigned to model $i$; $s_i$ is its
+detection confidence; $\omega_i{=}w_i s_i$ is the combined fusion weight;
+$\mathbf{b}_i \in \mathbb{R}^4$ is the bounding-box coordinate vector from
+model $i$; $\mathbf{b}^{\star}$ is the weighted-average fused box; and
+$s^{\star}$ is the fused confidence score.
+A global skip-box threshold $\sigma{=}0.001$ admits weak candidates, allowing
+low-confidence true positives to be elevated through inter-model consensus.
+Table~\ref{tab:ccwbf} summarises the per-class routing configuration,
+identified through a systematic grid search on the validation set.
+
+\begin{table}[t]
+\centering
+\caption{C-WBF per-class routing configuration.
+BL\,=\,Baseline, DH\,=\,GatedDyHead,
+HP\,=\,GatedHyperPatch-L10, CS\,=\,CrackSurgeon-OSPA.}
+\label{tab:ccwbf}
+\small
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{|l|l|l|c|l|}
+\hline
+\textbf{Class} & \textbf{Sources} & \textbf{Weights} & $\bm{\tau_c}$ & \textbf{Morphology Prior} \\
+\hline\hline
+D00 & BL, DH, HP, CS   & 1.50,\;0.90,\;0.80,\;1.00 & 0.62 & Thin longitudinal   \\
+\hline
+D10 & BL, DH, HP, CS   & 1.50,\;0.90,\;0.80,\;1.00 & 0.62 & Thin transverse     \\
+\hline
+D20 & BL, DH, HP, CS   & 1.00,\;1.50,\;1.00,\;0.85 & 0.60 & Branching alligator \\
+\hline
+D40 & BL, DH, HP       & 1.00,\;1.00,\;1.50        & 0.55 & Compact pothole     \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+% -----------------------------------------------------------
+\subsection{Stage 3: Post-fusion Confidence Recalibration}
+\label{sec:stage3}
+% -----------------------------------------------------------
+
+WBF confidence scores are not inherently calibrated probabilities; with $\sigma{=}0.001$,
+the merged pool contains many false positives whose scores sit uncomfortably
+close to those of weak true positives.
+AMCRNet (Adaptive Multi-source Confidence Recalibration Network) is a
+three-layer MLP trained on 531,570 WBF-fused training-set boxes
+(35,741 true positives; 6.7\% positive rate) to predict the per-box
+true-positive probability $q_i$.
+The final recalibrated confidence is:
+\begin{equation}
+  s_i^{\star} = (1-\alpha)\,s_i^{\text{WBF}} + \alpha\,q_i,
+  \label{eq:blend}
+\end{equation}
+where $s_i^{\text{WBF}}$ is the original WBF score, $q_i \in (0,1)$ is the
+predicted true-positive probability, and $\alpha \in [0,1]$ is a blending
+coefficient selected by a single sweep on the validation set with all
+parameters frozen before the test set is evaluated.
+
+The 20-dimensional input feature $\mathbf{z}_i$ encodes box geometry (centre
+coordinates, width, height, area, aspect ratio, elongation, compactness),
+WBF score, source count, per-source confidence statistics, image-level score
+context, and class identity.
+Training uses Binary Focal Loss~\cite{lin2017focal} with focusing parameter
+$\gamma{=}2.0$ and class-balance factor $\alpha_{\text{fl}}{=}0.75$ to handle
+the severe positive-to-negative class imbalance.
+The network processes $\mathbf{z}_i$ through three fully connected blocks
+($\text{FC}_{128}$, $\text{FC}_{64}$, $\text{FC}_{32}$), each followed by
+batch normalisation, GELU activation, and Dropout ($p{=}0.2$), concluding with
+a linear output layer and sigmoid activation;
+Fig.~\ref{fig:recalib} illustrates the AMCRNet architecture.
+
+We also trained \textbf{PMCNet}, an XGBoost
+classifier~\cite{chen2016xgboost} on the same training-set WBF outputs using
+an \emph{identical} 20-dimensional feature set $\mathbf{z}_i$.
+PMCNet is trained with a positive-class weight $\rho{=}13.87$
+(the empirical FP-to-TP ratio in the training pool), 300 estimators,
+maximum tree depth~5, and learning rate~$0.05$.
+Unlike AMCRNet, which applies a single global blending coefficient, PMCNet
+employs class-wise blending coefficients tuned independently on the validation
+set: $\alpha{=}0.50$ for D00, D10, and D20, and $\alpha{=}0.60$ for D40.
+The comparison between PMCNet and AMCRNet therefore isolates the contribution
+of \emph{model family} --- gradient-boosted trees versus a neural MLP ---
+to post-fusion recalibration quality, with feature dimensionality held constant
+at 20-D across both recalibrators.
+Their comparative performance and per-class behaviour are reported in
+detail in the Experiments section.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.96\linewidth,height=0.50\textheight,keepaspectratio]{Figures/figure9.png}
+  \caption{AMCRNet post-fusion confidence recalibration pipeline.}
+  \label{fig:recalib}
+\end{figure}
+
+% ============================================================
+\section{Experiments}
+\label{sec:experiments}
+% ============================================================
+
+\subsection{Dataset and Evaluation Protocol}
+\label{sec:dataset}
+
+RDD2022~\cite{maeda2022rdd2022} provides 23,767 road-scene images from seven
+countries (Japan, India, Norway, USA, Czech Republic, and two China capture
+settings) annotated with four damage classes (D00, D10, D20, D40).
+After filtering 10,705 non-standard annotations, a multilabel-stratified split
+yields 16,650 training / 4,722 validation / 2,395 test images.
+
+A unified evaluation protocol is applied identically to every model and
+ensemble reported in this paper: COCO-standard mean average precision at IoU
+threshold 0.5 (\mapfifty) and across IoU thresholds 0.5--0.95 (\mapfull),
+computed at an image resolution of $768{\times}768$ pixels with test-time
+augmentation over three scales ($0.83{\times}$, $1.0{\times}$, $1.25{\times}$)
+and horizontal flip, using a detection confidence threshold of 0.001; all
+results are reported on the held-out test set (5,437 ground-truth boxes,
+unseen during all design decisions).
+This single locked protocol eliminates metric discrepancies arising from
+mixing evaluation tools across methods.
+
+\subsection{Training Configuration}
+\label{sec:training}
+
+All specialist variants are fine-tuned from the same YOLO11m checkpoint for
+40~epochs using SGD ($\text{lr}_0{=}0.01$, momentum${=}0.937$,
+weight decay${=}0.0005$), batch size~16, input resolution $640{\times}640$.
+Augmentation (identical across all variants): Mosaic ($p{=}1.0$), MixUp
+($p{=}0.1$), random erasing ($p{=}0.1$), HSV jitter ($h{=}0.015$,
+$s{=}0.7$, $v{=}0.4$), $\pm10^\circ$ rotation, and horizontal/vertical flip.
+Random seed 42 with PyTorch deterministic mode was used for reproducibility.
+Hardware: NVIDIA Tesla P100-16GB (Kaggle), NVIDIA L4 and A100 GPUs
+(Google Colab), and NVIDIA RTX A6000 (Thunder Compute).
+
+\subsection{Individual Model Results}
+\label{sec:individual}
+
+Table~\ref{tab:individual} reports aggregate results for all models and
+ensembles under the unified evaluation protocol.
+Table~\ref{tab:perclass} provides a complementary per-class breakdown,
+showing AP@50 for each damage category (D00, D10, D20, D40) across all
+individual specialist variants and the full pipeline stages.
+
+\paragraph{GatedDyHead.}
+Of the three specialists, it records the highest raw precision
+(68.51\%), yet finishes $-0.24\%$ below the baseline in \mapfifty{}.
+Scale, spatial, and task attention projections at P3, P4, and P5 all start
+from random initialisation and must find useful representations while competing
+against features already shaped by COCO pre-training.
+The ReZero gate caps each DyHead block's contribution at roughly 18--20\%
+of its maximum, limiting early disruption but also preventing the learned
+projections from fully converging within the 40-epoch budget.
+GatedDyHead therefore contributes its greatest benefit through ensemble
+diversity rather than standalone accuracy.
+
+\paragraph{GatedHyperPatch-L10.}
+This specialist shows the steepest individual decline ($-1.29\%$
+\mapfifty). Adapting features to hyperbolic geometry is inherently more
+demanding than standard projection: query and key mappings, curvature $c$,
+and temperature $\tau$ must be learned simultaneously from representations
+never exposed to Poincar\'{e}-ball structure during COCO pre-training.
+The ReZero gate reflects this strain, converging to only $g{\approx}0.010$ ---
+the most conservative of the three specialists --- indicating that the backbone
+bottleneck features resist hyperbolic correction until sufficient training
+exposure has accumulated.
+Despite its weaker standalone numbers, GatedHyperPatch-L10 earns a positive
+source weight for every damage class in C-WBF (Table~\ref{tab:ccwbf}),
+confirming that its feature representations carry genuinely complementary
+spatial context that benefits the ensemble.
+
+\paragraph{CrackSurgeon-OSPA.}
+This module is the only specialist that beats the baseline in
+standalone evaluation, adding $+0.27\%$ \mapfifty{}, with its gate settling
+at $g{\approx}0.052$.
+The advantage comes down to initialisation: the oriented stripe kernels are
+fixed to $0^\circ$, $90^\circ$, and $\pm45^\circ$ from the first iteration ---
+orientations that directly correspond to how longitudinal (D00), transverse
+(D10), and diagonally-branching alligator cracks (D20) actually propagate
+across road surfaces.
+Because no projection learning is required, the gradient signal is accurate
+from epoch one, and there is no cold-start period where the module introduces
+noise before becoming useful.
+
+\begin{table}[t]
+\centering
+\caption{Individual model and ensemble results on the RDD2022 test set
+(unified protocol). $\Delta_{50}$: absolute change vs.\ the YOLO11m
+baseline \mapfifty. \textbf{Bold} = best result per column.
+$^{\dagger}$~C-WBF fuses all four models: Baseline (BL), GatedDyHead (DH),
+GatedHyperPatch-L10 (HP), CrackSurgeon-OSPA (CS).}
+\label{tab:individual}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{|l|c|c|c|c|r|}
+\hline
+\textbf{Model} & \textbf{P (\%)} & \textbf{R (\%)} & \textbf{F1 (\%)} & \textbf{\mapfifty{} (\%)} & \textbf{$\Delta_{50}$} \\
+\hline\hline
+YOLO11m Baseline
+  & 68.29 & 59.54 & 63.62 & 64.11 & --- \\
+\hline
+YOLO11m + GatedDyHead
+  & 68.51 & 59.10 & 63.46 & 63.87 & $-$0.24 \\
+\hline
+YOLO11m + GatedHyperPatch-L10
+  & 65.61 & 60.35 & 62.87 & 62.82 & $-$1.29 \\
+\hline
+YOLO11m + CrackSurgeon-OSPA
+  & 67.66 & 60.29 & 63.76 & 64.38 & $+$0.27 \\
+\hline\hline
+C-WBF$^{\dagger}$
+  & \textbf{68.74} & 61.19 & 64.75 & 66.29 & $+$2.18 \\
+\hline
+C-WBF + AMCRNet
+  & 67.54 & 62.26 & \textbf{64.79} & 66.36 & $+$2.25 \\
+\hline
+C-WBF + PMCNet
+  & 66.84 & \textbf{62.81} & 64.76 & \textbf{66.43} & $\mathbf{+2.32}$ \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+Table~\ref{tab:perclass} disaggregates performance by damage class.
+GatedDyHead and GatedHyperPatch-L10 underperform the baseline across all
+four classes, consistent with their cold-start initialisation burden; however,
+their diverse feature representations contribute positively when incorporated
+as sources in C-WBF fusion.
+CrackSurgeon-OSPA shows per-class gains on D20 ($+0.70\%$) and D40
+($+0.69\%$), reflecting the utility of its directional priors for broader
+crack and pothole geometries.
+The C-WBF stage yields gains on D00 ($+1.84\%$), D10 ($+2.81\%$),
+D20 ($+2.45\%$), and D40 ($+1.65\%$) over the baseline, with an overall
+$+2.18$ percentage-point improvement in \mapfifty{}, confirming that
+class-wise routing successfully channels model complementarity into the
+crack-dominated classes.
+Post-fusion recalibration with both AMCRNet and PMCNet further improves
+all class-level scores, with PMCNet attaining the highest D00, D10, and
+D40 AP@50.
+
+\begin{table}[t]
+\centering
+\caption{Per-class AP@50 (\%) on the RDD2022 test set (unified protocol).
+\textbf{Bold} = best result per class column.}
+\label{tab:perclass}
+\resizebox{\columnwidth}{!}{%
+\renewcommand{\arraystretch}{1.3}%
+\begin{tabular}{|l|c|c|c|c|c|}
+\hline
+\rule{0pt}{5ex}\textbf{Model}
+  & \shortstack{\textbf{D00}\\[2pt]{\footnotesize (AP@50\%)}}
+  & \shortstack{\textbf{D10}\\[2pt]{\footnotesize (AP@50\%)}}
+  & \shortstack{\textbf{D20}\\[2pt]{\footnotesize (AP@50\%)}}
+  & \shortstack{\textbf{D40}\\[2pt]{\footnotesize (AP@50\%)}}
+  & \shortstack{\textbf{Mean}\\[2pt]{\footnotesize (mAP@50\%)}} \\[1ex]
+\hline\hline
+YOLO11m Baseline
+  & 64.70 & 61.52 & 73.37 & 56.83 & 64.11 \\
+\hline
+YOLO11m + GatedDyHead
+  & 63.63 & 62.26 & 73.34 & 56.24 & 63.87 \\
+\hline
+YOLO11m + GatedHyperPatch-L10
+  & 63.23 & 59.17 & 73.14 & 55.72 & 62.82 \\
+\hline
+YOLO11m + CrackSurgeon-OSPA
+  & 64.58 & 61.37 & 74.07 & 57.52 & 64.38 \\
+\hline\hline
+C-WBF
+  & 66.54 & \textbf{64.33} & 75.82 & 58.48 & 66.29 \\
+\hline
+C-WBF + AMCRNet
+  & 66.66 & 64.17 & \textbf{75.97} & 58.64 & 66.36 \\
+\hline
+C-WBF + PMCNet
+  & \textbf{66.83} & 64.32 & 75.85 & \textbf{58.72} & \textbf{66.43} \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Comparison with Published Methods}
+\label{sec:comparison}
+
+\begin{table}[t]
+\centering
+\caption{Comparison with prior work. \textit{Upper block}: metrics
+reproduced as stated in each publication (--- = not reported).
+\textit{Lower block}: all methods re-evaluated under the unified protocol
+(COCO, $768{\times}768$, TTA, conf\,0.001, RDD2022 test set).
+\textbf{Bold} = best per column in the lower block.}
+\label{tab:comparison}
+\small
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{|l|c|c|c|c|c|}
+\hline
+\textbf{Method} & \textbf{P (\%)} & \textbf{R (\%)} & \textbf{F1 (\%)} & \textbf{\mapfifty{} (\%)} & \textbf{\mapfull{} (\%)} \\
+\hline\hline
+\multicolumn{6}{|l|}{\textit{As reported in original publication}} \\
+\hline
+RDD-YOLO~\cite{li2024rddyolo}
+  & --- & --- & 69.60 & 62.50 & 36.40 \\
+\hline
+YOLO9tr~\cite{youwai2024yolo9tr}
+  & --- & --- & 63.00 & 65.50 & ---   \\
+\hline
+Ensemble YOLO~\cite{khor2025ensemble}
+  & --- & --- & 68.49 & ---   & ---   \\
+\hline
+Attn.\ Ensemble~\cite{wang2024attention}
+  & --- & --- & 69.12 & ---   & ---   \\
+\hline\hline
+\multicolumn{6}{|l|}{\textit{Re-evaluated under unified protocol}} \\
+\hline
+RDD-YOLO~\cite{li2024rddyolo}
+  & 60.20 & 52.00 & 55.80 & 55.00 & 27.70 \\
+\hline
+YOLO9tr~\cite{youwai2024yolo9tr}
+  & 64.50 & 56.40 & 60.18 & 60.70 & 31.60 \\
+\hline
+Ensemble YOLO~\cite{khor2025ensemble}
+  & 63.85 & 58.62 & 61.12 & 62.07 & 31.47 \\
+\hline
+Attn.\ Ensemble~\cite{wang2024attention}
+  & 65.36 & 59.83 & 62.47 & 63.01 & 32.21 \\
+\hline
+YOLO11m Baseline~\cite{ultralytics2024yolo11}
+  & 68.29 & 59.54 & 63.62 & 64.11 & 31.64 \\
+\hline
+C-WBF (ours)
+  & \textbf{68.74} & 61.19 & 64.75 & 66.29 & 33.46 \\
+\hline
+C-WBF + AMCRNet (ours)
+  & 67.54 & 62.26 & \textbf{64.79} & 66.36 & 33.46 \\
+\hline
+C-WBF + PMCNet (ours)
+  & 66.84 & \textbf{62.81} & 64.76 & \textbf{66.43} & \textbf{33.51} \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+Comparing detection systems on RDD2022 is challenging due to variations in evaluation protocols, including image resolution, augmentation strategy, confidence thresholds, and dataset splits, which can significantly affect reported \mapfifty{} scores.
+Table~\ref{tab:comparison} therefore presents each prior method twice: first
+with metrics reproduced exactly as stated in the original publication, then
+re-evaluated under the unified protocol of this work.
+
+RDD-YOLO~\cite{li2024rddyolo} reports \mapfifty{} on the RDD2022
+\emph{validation} split and derives its F1 from the CRDDC challenge
+submission pipeline, making neither metric directly comparable to held-out
+test-set evaluation.
+YOLO9tr~\cite{youwai2024yolo9tr} trains on a seven-class taxonomy that
+combines RDD2022 with Thailand pavement images, so its reported
+65.5\%~\mapfifty{} cannot be compared to standard four-class benchmarks.
+Ensemble YOLO~\cite{khor2025ensemble} reports only a challenge F1 under
+the CRDDC protocol, without any \mapfifty{} metric.
+Attn.\ Ensemble~\cite{wang2024attention} evaluates on RDD-2020 (GRDDC)
+rather than RDD2022, introducing a dataset mismatch.
+
+Under the unified protocol (Table~\ref{tab:comparison}), our pipeline
+outperforms all re-evaluated prior methods. The proposed C-WBF ensemble
+achieves \textbf{66.29\%}~\mapfifty{} and \textbf{33.46\%}~\mapfull{},
+demonstrating the effectiveness of class-wise model routing.
+Post-fusion recalibration further improves performance, with
+\textbf{PMCNet} achieving the best overall results of
+\textbf{66.43\%}~\mapfifty{} and \textbf{33.51\%}~\mapfull{},
+while \textbf{AMCRNet} reaches \textbf{66.36\%}~\mapfifty{} and
+\textbf{33.46\%}~\mapfull{}, providing a neural recalibration model
+using the same 20-dimensional feature representation.
+Representative detections are shown in Fig.~\ref{fig:qual}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.96\linewidth,height=0.22\textheight,keepaspectratio]{Figures/inference.png}
+  \caption{Representative detections on RDD2022 test images
+    (C-WBF\,$+$\,AMCRNet).}
+  \label{fig:qual}
+\end{figure}
+
+\subsection{Ensemble Ablation}
+\label{sec:ablation}
+
+Two design choices within the C-WBF fusion stage were validated on the
+validation set.
+
+\paragraph{Skip-box threshold.}
+Setting the global skip-box threshold to $\sigma{=}0.001$ --- rather than
+the conventional $\sigma{=}0.004$ --- yields $+0.83\%$ \mapfifty{} by
+admitting low-confidence candidates into the fusion pool before inter-model
+consensus is applied.
+At $\sigma{=}0.004$, thin-crack detections for D00 and D10 are discarded
+before WBF can elevate them through agreement across sources; lowering
+the threshold preserves these weak true positives for downstream
+re-ranking by the recalibration stage.
+The deliberate pairing of a permissive $\sigma$ with post-fusion
+recalibration (Stage~3) is therefore a joint design decision: the
+recalibrator is specifically trained to separate the additional
+true positives recovered at low threshold from the false positives
+admitted alongside them.
+
+\paragraph{CrackSurgeon routing to D20.}
+Extending CrackSurgeon-OSPA's source contribution from D00/D10 only to
+also include D20 adds a further $+0.10\%$ \mapfifty{}.
+Although OSPA was designed primarily around horizontal and vertical
+stripe pooling aligned with longitudinal and transverse cracks, the
+$\pm45^\circ$ diagonal kernels also respond to the branching mesh
+geometry of alligator damage (D20), whose crack segments frequently
+propagate at oblique angles.
+Including CrackSurgeon as a weighted source for D20 therefore provides
+a complementary directional signal that neither GatedDyHead nor
+GatedHyperPatch-L10 supplies at this class.
+
+\subsection{Design Validation Through Controlled Ablations}
+\label{sec:negresults}
+
+A controlled injection-layer ablation validates the placement of
+GatedHyperPatch-L10 at the C2PSA backbone bottleneck (Layer~10).
+Relocating the module to Neck~P3 (Layer~16, $80{\times}80$,
+6{,}400 spatial positions, yielding $20{\times}20{=}400$ patch tokens after
+$p{=}4$ patchification) yields 31.62\%~\mapfull{} with high attention entropy
+($H_n{=}0.764$), indicating a diffuse, unfocused distribution over spatially
+redundant tokens.
+The original Layer~10 placement ($20{\times}20$, 25 patch tokens after
+$p{=}4$ patchification) yields 32.46\%~\mapfull{} with focused entropy
+($H_n{=}0.392$), a $+0.84\%$ gain,
+confirming the \emph{Abstraction Principle}: Poincar\'{e}-ball attention
+is most effective at compact, semantically abstract feature levels where
+inter-token hyperbolic distances remain discriminative.
+
+% ============================================================
+% ============================================================
+% ============================================================
+\section{Conclusion}
+\label{sec:conclusion}
+% ============================================================
+
+We introduce a three-stage road damage detection pipeline that addresses the morphological diversity of the RDD2022 benchmark through targeted attention injection, class-wise ensemble fusion, and post-fusion confidence recalibration.
+CrackSurgeon-OSPA is the only specialised module to consistently outperform the baseline, indicating that geometry-aligned priors are more effective than expressive but poorly initialised learned projections within the constraints of surgical injection.
+The proposed four-model C-WBF ensemble improves the YOLO11m baseline from 64.11\% to 66.29\%~\mapfifty{}, demonstrating that assigning each damage class to the most suitable model subset based on its geometry consistently outperforms class-agnostic fusion.The comparison between PMCNet and AMCRNet, both trained on the same
+20-dimensional feature set, shows that the observed performance differences
+primarily arise from model architecture. PMCNet achieves higher
+\mapfifty{} (66.43\% vs.\ 66.36\%), \mapfull{} (33.51\% vs.\ 33.46\%), and
+recall (62.81\% vs.\ 62.26\%), while AMCRNet records a slight advantage in
+F1 score (64.79\% vs.\ 64.76\%) and D20 AP@50 (75.97\% vs.\ 75.85\%).
+Among all methods, the proposed C-WBF ensemble retains the highest precision
+(68.74\%).Overall, the proposed pipeline with PMCNet achieves \textbf{66.43\%}~\mapfifty{} and \textbf{33.51\%}~\mapfull{} with an improvement of $+2.32$ percentage points over the baseline.
+The AMCRNet variant achieves \textbf{66.36\%}~\mapfifty{} and \textbf{33.46\%}~\mapfull{} with an improvement of $+2.25$ percentage points over the baseline.
+A reduced two-model configuration (Baseline\,$+$\,CrackSurgeon-OSPA) captures a substantial portion of the ensemble gain while incurring only $2{\times}$ single-model latency, making it a practical candidate for on-vehicle deployment.
+
+\begin{credits}
+  \subsubsection{\ackname}
+  The authors gratefully acknowledge the computational resources
+  provided by Kaggle (NVIDIA Tesla P100), Google Colab (NVIDIA L4
+  and A100 GPUs), and Thunder Compute (NVIDIA RTX A6000), which
+  supported the experiments in this work. The authors also thank
+  Arya et al.\ for making the RDD2022 dataset publicly available;
+  it served as the benchmark for all experiments reported in this
+  paper.
+
+  \subsubsection{\discintname}
+  The authors have no competing interests to declare that are
+  relevant to the content of this article.
+\end{credits}
+
+% ============================================================
+%  REFERENCES
+% ============================================================
+\bibliographystyle{splncs04}
+\bibliography{reference}
+
+\end{document}

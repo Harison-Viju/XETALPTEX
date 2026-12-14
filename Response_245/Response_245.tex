@@ -1,0 +1,210 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{parskip}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    urlcolor=blue
+}
+
+\setstretch{1.15}
+
+\titleformat{\section}
+{\Large\bfseries}
+{}{0pt}{}
+
+\titleformat{\subsection}
+{\large\bfseries}
+{}{0pt}{}
+
+\newcommand{\reviewercomment}[1]{
+\vspace{0.8em}
+\noindent
+\textbf{Reviewer Comment}\\
+\emph{#1}
+\vspace{0.5em}
+}
+
+\newcommand{\response}[1]{
+\noindent
+\textbf{Response}\\
+#1
+\vspace{0.5em}
+}
+
+\begin{document}
+
+\begin{center}
+
+{\LARGE\bfseries Response to Reviewers}
+
+\vspace{0.5cm}
+
+{\large CVIP 2026}
+
+\vspace{0.3cm}
+
+\textbf{Paper ID: 245}
+
+\vspace{0.2cm}
+
+\textbf{Paper Title}
+
+Road Damage Detection Using Class-wise Ensemble Fusion and Confidence Recalibration
+
+\vspace{0.3cm}
+
+Harison Viju and Madhu S. Nair
+
+\end{center}
+
+\vspace{1cm}
+
+\section*{Introduction}
+
+We sincerely thank all the reviewers for their careful evaluation of our manuscript and for their valuable comments and constructive suggestions. Their feedback has significantly improved both the technical quality and presentation of the paper.
+
+In response to the reviews, we have carefully revised the manuscript by incorporating additional experiments, expanding the experimental evaluation, improving methodological explanations, clarifying our novelty claims, refining the discussion, and enhancing several figures and tables. The revised manuscript now includes new analyses on computational cost, statistical significance, detection calibration, inter-class confusion, deployment feasibility, and controlled ablation studies. We have also revised the related work and methodology sections to improve clarity and better position the contributions of our work within the existing literature.
+
+Below, we provide a detailed point-by-point response to each reviewer comment together with the corresponding locations in the revised manuscript.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Response to Reviewer \#2}
+
+\reviewercomment{
+The paper proposes a method for road damage detection using video image processing. The novelty is claimed not in the YOLO version used, but in the ensemble method, confidence calibration, and the surgical injection strategy.
+}
+
+\response{
+We sincerely thank the reviewer for the careful evaluation of our work and for recognising the intended scope of the contribution. We agree that the novelty of this work does not arise from the underlying YOLO architecture itself. Accordingly, the revised manuscript more clearly positions the contribution as an application-specific integration of three complementary components: (i) surgical attention injection through ReZero-gated specialist modules, (ii) class-wise weighted box fusion that performs class-specific routing using independently optimised source subsets, fusion weights, and IoU thresholds, and (iii) a post-fusion confidence re-ranking stage operating on fused detections. The Introduction, Related Work, and Method sections have been revised to communicate these contributions more clearly and avoid any implication that a fundamentally new object detector is being proposed. The corresponding revisions have been incorporated in Introduction (Section 1), Related Work (Section 2), and Proposed Method (Section 3).
+}
+
+\reviewercomment{
+With respect to the application domain, how is the proposed method rated by the authors? Is there any comparison made with existing methods for similar applications? Comparison should be with respect to the overall benefit of the proposed approach rather than only class-specific routing.
+}
+
+\response{
+We appreciate this valuable suggestion. The experimental comparison has been substantially expanded to better position the proposed framework within the road damage detection literature. The revised manuscript now presents both the originally reported performance of representative methods and a unified re-evaluation under a common evaluation protocol using identical image resolution, confidence threshold, test-time augmentation, and COCO evaluation metrics. This enables a fair comparison across existing approaches while highlighting the overall benefit of the proposed framework rather than focusing solely on individual methodological components. The corresponding revisions have been incorporated in Section 4.4 (Comparison with Published Methods), Table~5.
+}
+
+\reviewercomment{
+Cannot agree completely with the statement ``No prior work explicitly addresses this through post-fusion box-level recalibration''. There exists many studies on object detection calibration, confidence estimation, box quality prediction, IoU-aware scoring, and score calibration. Rephrase the sentence if it is intended to be application specific.
+}
+
+\response{
+We thank the reviewer for this important observation. We agree that confidence calibration, IoU-aware scoring, and confidence estimation have been extensively studied within the broader object detection literature. Accordingly, we revised the manuscript to narrow our claim and explicitly acknowledge these existing directions. The revised text now clarifies that our contribution is specific to post-fusion confidence re-ranking within the road damage detection domain after class-wise weighted box fusion, rather than proposing a new general confidence calibration methodology. The corresponding revisions have been incorporated in Related Work (Section 2) and Proposed Method (Section 3).
+}
+
+\reviewercomment{
+The values -0.24, -1.29, +0.27 indicate that the ensemble works not because the specialists are superior detectors but despite the specialists.
+}
+
+\response{
+We appreciate this insightful observation. To clarify this behaviour, the Results section has been expanded with a detailed discussion explaining why the specialist models intentionally emphasise complementary feature representations rather than maximising standalone accuracy. The revised manuscript explains that GatedDyHead and GatedHyperPatch-L10 experience conservative ReZero-gated learning dynamics following surgical insertion into a pre-trained backbone, whereas CrackSurgeon-OSPA benefits from geometry-aligned priors and is the only specialist to outperform the baseline individually. The additional discussion further explains how class-wise ensemble fusion leverages complementary prediction diversity rather than relying solely on individually stronger detectors. The corresponding revisions have been incorporated in Section 4.3 (Individual Model Results), Tables~3 and~4.
+}
+
+\reviewercomment{
+Though the recalibration part is claimed as novel, the paper reports only Precision, mAP, and Recall. Without reliability metrics such as Expected Calibration Error and Maximum Calibration Error, improvement in accuracy cannot be proved.
+}
+
+\response{
+We sincerely thank the reviewer for this excellent suggestion. Following the recommendation, the revised manuscript now includes a dedicated detection calibration analysis reporting Expected Calibration Error (ECE), Maximum Calibration Error (MCE), Brier Score, and Negative Log-Likelihood (NLL). We further discuss why the proposed post-fusion stage is optimised for confidence re-ranking to improve detection ranking performance rather than probability calibration, thereby explaining the observed calibration behaviour. The corresponding revisions have been incorporated in Section 4.6 (Detection Calibration), Table~6.
+}
+
+\reviewercomment{
+Tests or metrics of statistical significance are not reported anywhere.
+}
+
+\response{
+We appreciate this valuable recommendation. A new statistical significance study has been added to the revised manuscript using paired image-level bootstrap resampling over the complete held-out test set. The revised paper reports 95\% confidence intervals for both PMCNet and AMCRNet relative to the baseline, together with confidence intervals comparing the two recalibration models. These results demonstrate that the improvements over the baseline are statistically significant while quantifying the remaining uncertainty between the two recalibration strategies. The corresponding revisions have been incorporated in Section 4.5 (Statistical Significance).
+}
+
+\reviewercomment{
+The paper needs major revision even for a conference publication. The major concern is about the novelty. The work seems to be incremental in the application domain, with limited novelty in the core computer vision or image processing methodology.
+}
+
+\response{
+We sincerely thank the reviewer for the detailed assessment and constructive feedback. In the revised manuscript, we have carefully clarified the scope of the contribution and avoided overstating novelty. Rather than claiming a fundamentally new object detection architecture, we position the work as a systematic integration of surgical attention injection, class-wise ensemble fusion, and post-fusion confidence re-ranking for road damage detection. The manuscript has also been strengthened through substantially expanded experimental validation, including statistical significance analysis, calibration metrics, inter-class confusion analysis, computational cost evaluation, deployment analysis, and controlled ablation studies. We believe these revisions more clearly communicate both the technical contribution and its practical significance within the application domain. The corresponding revisions have been incorporated throughout the revised manuscript, particularly in Sections~1--4.
+}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Response to Reviewer \#1}
+
+\reviewercomment{
+While the proposed framework improves performance, the absolute gain over the baseline remains relatively modest. The authors should discuss the trade-off between performance gain and the increased inference complexity introduced by maintaining four detector variants.
+}
+
+\response{
+We sincerely thank the reviewer for this valuable suggestion. In the revised manuscript, we have expanded the discussion on the trade-off between detection accuracy and computational complexity. Beyond reporting the performance improvements achieved by the complete four-detector ensemble, we now discuss a reduced deployment configuration consisting of the Baseline detector and CrackSurgeon-OSPA. This configuration recovers a substantial proportion of the ensemble gain while requiring less than half the inference latency of the complete four-detector pipeline, thereby providing a practical alternative for latency-constrained deployment scenarios. These additions provide a clearer discussion of the balance between accuracy and computational cost. The corresponding revisions have been incorporated in Section~4.9 (Computational Cost and Deployment), Table~8.
+}
+
+\reviewercomment{
+The computational cost of the complete pipeline is not sufficiently analyzed. Runtime, memory consumption, and deployment feasibility should be reported, particularly since road damage detection often targets real-time or edge deployment scenarios.
+}
+
+\response{
+We appreciate this important recommendation. A dedicated computational cost analysis has been incorporated into the revised manuscript. The paper now reports end-to-end inference latency, deployed parameter count, relative computational overhead, and detection accuracy for multiple deployment configurations. The discussion also considers deployment feasibility by comparing the complete four-detector pipeline with a reduced two-detector alternative suitable for practical edge deployment. The corresponding revisions have been incorporated in Section~4.9 (Computational Cost and Deployment), Table~8.
+}
+
+\reviewercomment{
+The statistical significance of the reported improvements is not discussed. Since some improvements are relatively small, reporting multiple runs with confidence intervals or standard deviations would improve confidence in the results.
+}
+
+\response{
+We thank the reviewer for this constructive suggestion. To quantify the reliability of the reported improvements, we have added a dedicated statistical significance analysis using paired image-level bootstrap resampling over the held-out test set. The revised manuscript reports 95\% confidence intervals for the proposed PMCNet and AMCRNet variants relative to the baseline detector, together with confidence intervals comparing the two recalibration strategies. These results demonstrate that the improvements over the baseline are statistically significant while also characterising the uncertainty associated with the reported gains. The corresponding revisions have been incorporated in Section~4.5 (Statistical Significance).
+}
+
+\reviewercomment{
+A discussion of failure cases and qualitative error analysis would provide useful insight into the remaining limitations of the proposed system.
+}
+
+\response{
+We appreciate this helpful suggestion. The experimental evaluation has been substantially expanded to provide both qualitative and quantitative analyses of remaining errors. The revised manuscript now includes representative qualitative detection examples, row-normalised confusion matrices, and an inter-class error migration analysis comparing the baseline detector with the proposed pipeline. These additions provide greater insight into the strengths, remaining failure modes, and class-level behaviour of the proposed approach. The corresponding revisions have been incorporated in Section~4.7 (Inter-class Confusion Analysis), Figure~5, Table~7, and Figure~4.
+}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Response to Reviewer \#3}
+
+\reviewercomment{
+The paper presents a well-reasoned architecture tailored to the physical orientations of road damage. However, a significant missing component in the experimental evaluation is a dedicated analysis of inter-class confusion. The four classes under study are highly susceptible to mutual misclassification. The authors are encouraged to provide a quantitative confusion analysis together with an inter-class error migration study.
+}
+
+\response{
+We sincerely thank the reviewer for this valuable suggestion. Following this recommendation, we have substantially expanded the experimental evaluation by introducing a dedicated inter-class confusion analysis. The revised manuscript now includes row-normalised confusion matrices comparing the YOLO11m baseline with both the C-WBF + PMCNet and C-WBF + AMCRNet pipelines. In addition, we include an inter-class error migration analysis for the final C-WBF + PMCNet pipeline that quantitatively reports the number of corrected, unchanged, and newly introduced classification errors for each damage category. Together, these additions provide a clearer understanding of how the proposed class-wise ensemble improves class discrimination beyond the aggregate mAP metrics. The corresponding revisions have been incorporated in Section~4.7 (Inter-class Confusion Analysis), Figure~5, Table~7.
+}
+
+\reviewercomment{
+Expand Figure 4 (or introduce a new figure) to include qualitative analysis of ambiguous morphologies and demonstrate how the proposed pipeline resolves class confusion compared with the baseline.
+}
+
+\response{
+We appreciate this excellent suggestion. The qualitative evaluation has been revised by updating Figure~4 to present representative detection examples from the revised pipeline. The accompanying discussion has also been expanded to relate the qualitative behaviour to the quantitative confusion analysis presented in Section~4.7. Together, these additions provide visual evidence of the improvements achieved by the proposed class-wise fusion and post-fusion confidence re-ranking strategy. The corresponding revisions have been incorporated in Section~4.4 (Figure~4) and Section~4.7.
+}
+
+\reviewercomment{
+The manuscript should clarify that the ensemble maintains one shared backbone design rather than implying four independent backbone parameter sets, otherwise the parameter-count discussion may appear contradictory.
+}
+
+\response{
+We thank the reviewer for identifying this point. The manuscript has been revised to explicitly distinguish between the unique parameters introduced by the shared-backbone specialist design and the deployed parameter count when the four specialist checkpoints are loaded independently during inference. This clarification removes the ambiguity between architectural parameter sharing and deployment-time resource requirements. The corresponding revisions have been incorporated in Section~3.1 (Base Model and Surgical Injection Protocol) and Section~4.9 (Table~8).
+}
+
+\reviewercomment{
+Figure 4 is slightly blurry, and the box labels are difficult to read.
+}
+
+\response{
+We appreciate the reviewer's observation. Figure~4 has been updated in the camera-ready version using higher-quality rendered detections with improved visual clarity. The revised figure improves the readability of detection boxes and labels while preserving the compact layout required by the conference page limit. The corresponding revisions have been incorporated in Figure~4.
+}
+
+\end{document}

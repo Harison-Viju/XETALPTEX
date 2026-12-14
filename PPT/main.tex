@@ -1,0 +1,1549 @@
+\documentclass[aspectratio=169]{beamer}
+
+% ── Theme ─────────────────────────────────────────────────────────
+\usetheme{Madrid}
+\useoutertheme{default} 
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{title in head/foot}{bg=structure.fg!90!black,fg=white}
+\setbeamercolor{author in head/foot}{bg=structure.fg!75!black,fg=white}
+\setbeamercolor{date in head/foot}{bg=structure.fg!60!black,fg=white}
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \hbox{\hspace{0.5em}%
+    \usebeamercolor[fg]{structure}$\blacktriangleright$\hspace{0.5em}%
+    \inserttocsection%
+  }%
+  \par\vspace{0.25em}%
+}
+
+
+
+
+
+
+\setbeamercolor{section in head/foot}{bg=structure.fg!70!black,fg=white}
+\setbeamercolor{author in head/foot}{bg=structure.fg!85!black,fg=white}
+\setbeamercolor{title in head/foot}{bg=structure.fg!65!black,fg=white}
+\setbeamercolor{date in head/foot}{bg=structure.fg!45!black,fg=white}
+
+\setbeamertemplate{headline}{%
+  \leavevmode%
+  \hbox{%
+    \begin{beamercolorbox}[wd=.62\paperwidth,ht=2.8ex,dp=1.2ex,leftskip=.8em]{title in head/foot}%
+      \usebeamerfont{title in head/foot}\color{white}\insertshorttitle
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.38\paperwidth,ht=2.8ex,dp=1.2ex,rightskip=.8em,right]{section in head/foot}%
+      \usebeamerfont{section in head/foot}\color{white}\insertsectionhead
+    \end{beamercolorbox}%
+  }%
+}
+% ── Footer colour (single named box — no width arithmetic) ────────
+\setbeamercolor{footline}{bg=structure.fg!80!black, fg=white}
+\setbeamerfont{footline}{size=\footnotesize}
+
+% ── Footline ──────────────────────────────────────────────────────
+\setbeamertemplate{footline}{%
+  \leavevmode%
+  \begin{beamercolorbox}[%
+      wd=\paperwidth,
+      ht=2.5ex,
+      dp=1.5ex,
+      leftskip=0.8em,
+      rightskip=0.8em]{footline}%
+    \usebeamerfont{footline}%
+    \color{white}%
+    \insertshortauthor
+    \hfill
+    \insertshortinstitute
+    \hfill
+    \insertframenumber\,/\,\inserttotalframenumber
+  \end{beamercolorbox}%
+  \vskip0pt%
+}
+
+
+% ── Packages ──────────────────────────────────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{ragged2e}
+\usepackage{tikz}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+% ── Image helper ──────────────────────────────────────────────────
+\newcommand{\insertfig}[2][]{%
+  \IfFileExists{figures/#2.png}{\includegraphics[#1]{figures/#2.png}}{%
+    \IfFileExists{figures/#2.jpg}{\includegraphics[#1]{figures/#2.jpg}}{%
+      \IfFileExists{figures/#2.jpeg}{\includegraphics[#1]{figures/#2.jpeg}}{%
+        \IfFileExists{figures/#2.pdf}{\includegraphics[#1]{figures/#2.pdf}}{%
+          \fbox{\parbox{0.75\linewidth}{\centering Missing: figures/#2}}%
+        }%
+      }%
+    }%
+  }%
+}
+
+% ── Metadata ──────────────────────────────────────────────────────
+\title[Road Damage Detection]{%
+  Road Damage Detection using Class-wise Ensemble Fusion and Confidence Recalibration
+}
+\subtitle{M.Tech Dissertation Evaluation}
+\author[Harison Viju]{Harison Viju}
+\institute[CUSAT]{%
+  Department of Computer Science and Engineering\\
+  Cochin University of Science and Technology (CUSAT)
+}
+\date{March 2026}
+
+
+% ══════════════════════════════════════════════════════════════════
+\begin{document}
+% ══════════════════════════════════════════════════════════════════
+
+\begin{frame}[plain]
+\begin{tikzpicture}[remember picture, overlay]
+
+  %% ── Top blue band (top 50%) ──────────────────────────────────
+  \fill[structure.fg]
+    (current page.north west) rectangle
+    ([yshift=-0.50\paperheight] current page.north east);
+
+  %% ── Thin accent stripe ───────────────────────────────────────
+  \fill[white, opacity=0.15]
+    ([yshift=-0.500\paperheight] current page.north west) rectangle
+    ([yshift=-0.514\paperheight] current page.north east);
+
+  %% ── Title + subtitle (inside blue band) ─────────────────────
+  \node[
+    text width=0.88\paperwidth,
+    align=center,
+    anchor=north,
+    yshift=-0.05\paperheight
+  ] at (current page.north)
+  {
+    \color{white}\large\bfseries
+    Road Damage Detection using\\[2pt]
+    Class-wise Ensemble Fusion and Confidence Recalibration\\[5pt]
+    \color{white!75!structure.fg}\normalsize\mdseries\itshape
+    M.Tech Dissertation Evaluation
+  };
+
+  %% ── Proposed system box (on white background) ────────────────
+  \node[
+    fill=white, fill opacity=0.15,   % <── translucent white
+    text opacity=1,
+    draw=white, draw opacity=0.35,   % <── soft white border
+    line width=0.6pt,
+    text width=0.80\paperwidth,
+    align=center,
+    rounded corners=4pt,
+    inner xsep=14pt, inner ysep=7pt,
+    anchor=north,
+    yshift=-0.30\paperheight
+  ] at (current page.north)
+  {
+    {\small\bfseries\color{white} Proposed System: SurgEns-RDD}\\[5pt]  % white
+    {\footnotesize\color{white!85!structure.fg}                          % soft white
+      \mbox{YOLO11m} $+$
+      \mbox{GatedDyHead} $+$
+      \mbox{GatedHyperPatch-L10} $+$
+      \mbox{CrackSurgeon-OSPA} $+$
+      \mbox{AMCRNet}
+    }
+  };
+
+
+  %% ── Author / guide / institution (bottom third) ──────────────
+  \node[
+    text width=0.88\paperwidth,
+    align=center,
+    anchor=north,
+    yshift=-0.54\paperheight
+  ] at (current page.north)
+  {
+    {\large\bfseries Harison Viju}
+    \enspace{\small\textcolor{gray}{Reg.\ No.\ 24100397}}\\[5pt]
+    {\small\itshape Under the guidance of}\\[2pt]
+    {\bfseries Dr.\ Madhu S.\ Nair}\\
+    {\footnotesize Professor}\\[6pt]
+    {\small
+      Department of Computer Science and Engineering\\
+      Cochin University of Science and Technology (CUSAT)
+    }\\[4pt]
+    {\footnotesize March 2026}
+  };
+
+\end{tikzpicture}
+\end{frame}
+
+
+% ── TABLE OF CONTENTS ─────────────────────────────────────────────
+\begin{frame}{Agenda}
+
+\vspace{0.3em}
+\begin{columns}[T]
+  \begin{column}{0.50\textwidth}
+    \tableofcontents[sections={1-3},
+                     sectionstyle=show,
+                     subsectionstyle=hide]
+  \end{column}
+  \begin{column}{0.50\textwidth}
+    \tableofcontents[sections={4-6},
+                     sectionstyle=show,
+                     subsectionstyle=hide]
+  \end{column}
+\end{columns}
+
+\end{frame}
+
+
+
+
+% ══════════════════════════════════════════════════════════════════
+\section{Introduction}
+% ══════════════════════════════════════════════════════════════════
+
+
+% ── INTRODUCTION ──────────────────────────────────────────────────
+\begin{frame}{Introduction}
+\textbf{Road damage detection is a critical infrastructure task.}
+
+\vspace{0.25em}
+\begin{itemize}
+  \setlength\itemsep{0.45em}
+  \item Cracks, alligator cracks, and potholes reduce road safety and increase maintenance cost.
+  \item Manual inspection is slow, labor-intensive, and inconsistent.
+  \item Camera-based detection enables scalable and repeatable monitoring.
+  \item This study presents a complete detection pipeline on RDD2022.
+\end{itemize}
+
+\end{frame}
+
+
+
+
+
+% %================================================
+\section{Dataset}
+%================================================
+
+
+\begin{frame}{Dataset --- RDD2022}
+\small
+\begin{columns}[T]
+
+  \begin{column}{0.55\textwidth}
+    \vspace{0.3em}
+    \begin{itemize}
+      \setlength\itemsep{0.55em}
+      \item \textbf{Coverage:} Japan, India, Czech Republic, Norway, United States, China.
+      \item \textbf{Classes:} D00, D10, D20, D40 (bounding box annotations).
+      \item \textbf{Image sizes:} $600{\times}600$, $720{\times}720$, $1024{\times}1024$.
+      \item \textbf{Total images:} 23,767 \quad \textbf{Size:} 12.35\,GB.
+    \end{itemize}
+  \end{column}
+
+  \begin{column}{0.42\textwidth}
+    \centering
+    \IfFileExists{damage.png}{%
+      \includegraphics[width=\linewidth, height=0.36\textheight, keepaspectratio]{damage.png}%
+    }{}
+    \vspace{0.3em}
+    \IfFileExists{bb.png}{%
+      \includegraphics[width=\linewidth, height=0.36\textheight, keepaspectratio]{bb.png}%
+    }{}
+  \end{column}
+
+\end{columns}
+\end{frame}
+
+
+
+%================================================
+\section{Literature Survey}
+%================================================
+
+% ── SLIDE 1: Literature Survey (Part 1/2) ─────────────────────────
+\begin{frame}{Literature Survey (1/2)}
+\scriptsize
+\centering
+\renewcommand{\arraystretch}{1.5} % Increased padding for readability
+\setlength{\tabcolsep}{4pt}
+
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|>{\RaggedRight\arraybackslash}p{4.2cm}|>{\RaggedRight\arraybackslash}p{0.8cm}|>{\RaggedRight\arraybackslash}p{4.2cm}|>{\RaggedRight\arraybackslash}p{2.8cm}|>{\RaggedRight\arraybackslash}p{2.8cm}|>{\RaggedRight\arraybackslash}p{2.8cm}|}
+\hline
+\textbf{Paper \& Reference} & \textbf{Year} & \textbf{Methodology} & \textbf{Key Advantage} & \textbf{Main Limitation} & \textbf{Performance (RDD2022)} \\
+\hline\hline
+
+\textit{Generalized Real-Time Road Damage Detection using Ensemble YOLO} [1] & 
+2025 &
+Ensemble of YOLOv5mu, YOLOv8m, and YOLOv8x with targeted high-resolution strategy. &
+Strong cross-country generalization and robust detection diversity. &
+Higher inference cost due to multi-model ensemble. &
+F1: 68.49\% \newline 0.1642 s/image \\
+\hline
+
+\textit{An Ensemble Learning Approach with Attention Mechanism for Detecting Pavement Distress...} [2] & 
+2024 &
+YOLOv5-based ensemble with SE and CA attention plus TTA. &
+Simple training setup with complementary attention behavior. &
+Ensemble + TTA drastically reduces inference speed. &
+F1: 69.12\% (Test1) \newline 67.72\% (Test2) \\
+\hline
+
+\end{tabular}%
+}
+\end{frame}
+
+% ── SLIDE 2: Literature Survey (Part 2/2) ─────────────────────────
+\begin{frame}{Literature Survey (2/2)}
+\scriptsize
+\centering
+\renewcommand{\arraystretch}{1.5}
+\setlength{\tabcolsep}{4pt}
+
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|>{\RaggedRight\arraybackslash}p{4.2cm}|>{\RaggedRight\arraybackslash}p{0.8cm}|>{\RaggedRight\arraybackslash}p{4.2cm}|>{\RaggedRight\arraybackslash}p{2.8cm}|>{\RaggedRight\arraybackslash}p{2.8cm}|>{\RaggedRight\arraybackslash}p{2.8cm}|}
+\hline
+\textbf{Paper \& Reference} & \textbf{Year} & \textbf{Methodology} & \textbf{Key Advantage} & \textbf{Main Limitation} & \textbf{Performance (RDD2022)} \\
+\hline\hline
+
+\textit{RDD-YOLO: Road Damage Detection Algorithm Based on Improved YOLOv8} [3] & 
+2024 &
+YOLOv8x improved using SimAM, GhostConv, and bilinear interpolation. &
+Better detail preservation with reduced redundant computation. &
+Computationally heavy due to the YOLOv8x baseline dependency. &
+mAP@50: 62.5\% \newline F1: 69.6\% \\
+\hline
+
+\textit{YOLO9tr: A Lightweight Model for Pavement Damage Detection Utilizing...} [4] & 
+2024 &
+Lightweight YOLOv9s variant with PSA before the detection head. &
+Excellent speed with competitive road-damage accuracy. &
+Class imbalance sensitivity in extended class setups. &
+mAP@50: 65.5\% \newline Up to 136 FPS \\
+\hline
+
+\end{tabular}%
+}
+\end{frame}
+% ══════════════════════════════════════════════════════════════════
+%  PROBLEM STATEMENT SLIDE
+%  Place this immediately after the Motivation slide,
+%  before the Objectives slide.
+% ══════════════════════════════════════════════════════════════════
+\section{Problem Statement}
+\begin{frame}{Problem Statement}
+
+To design and develop a robust, class-aware road damage detection pipeline that addresses morphological variations across damage types and mitigates confidence dilution during multi-model fusion.
+
+\vspace{0.25em}
+\begin{itemize}
+  \setlength\itemsep{0.45em}
+  \item Adapt the YOLO11m architecture to capture directional crack features and complex structural damage.
+  \item Implement a class-specific weighted box fusion strategy to optimally combine complementary model predictions.
+  \item Formulate a leakage-free recalibration network to refine detection confidence scores and reduce false positives.
+\end{itemize}
+
+\end{frame}  
+
+%================================================
+\section{Proposed Methodology}
+%================================================
+
+% ── SLIDE: Pipeline Overview ─────────────────────────────────────────────
+\begin{frame}{Proposed Methodology Pipeline}
+\centering
+\includegraphics[width=0.96\linewidth,height=0.62\textheight,keepaspectratio]{Figures/figure1.png}
+
+\vspace{0.5em}
+\begin{columns}[T]
+\column{0.25\textwidth}
+\centering
+\textbf{\scriptsize Step 1}\\
+\scriptsize Dataset prep \& stratified split
+\column{0.25\textwidth}
+\centering
+\textbf{\scriptsize Step 2}\\
+\scriptsize Surgical YOLO11m variants
+\column{0.25\textwidth}
+\centering
+\textbf{\scriptsize Step 3}\\
+\scriptsize Class-wise WBF fusion
+\column{0.25\textwidth}
+\centering
+\textbf{\scriptsize Step 4}\\
+\scriptsize AMCRNet recalibration
+\end{columns}
+\end{frame}
+% -------Data Preparation Slide
+
+\begin{frame}{Data Preparation and Stratified Split}
+\scriptsize
+\begin{itemize}
+\item Retained classes: D00, D10, D20, and D40.
+\item Excluded non-standard classes: D01, D11, D43, D44, D50, and Repair.
+\item Valid 4-class annotation files: 23,767.
+\item Split generation used multilabel stratification.
+\end{itemize}
+
+\vspace{0.2em}
+\begin{table}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Split} & \textbf{Images} & \textbf{D00} & \textbf{D10} & \textbf{D20 / D40} \\
+\midrule
+Train & 16,650 (70.1\%) & 18,164 & 8,337 & 7,442 / 4,620 \\
+Val   & 4,722 (19.9\%)  & 5,271  & 2,337 & 2,131 / 1,263 \\
+Test  & 2,395 (10.1\%)  & 2,580  & 1,153 & 1,043 / 661 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\small
+Multilabel stratification preserved class balance across all splits.
+\end{frame}
+
+
+
+\begin{frame}{Preprocessing and Data Augmentation}
+\scriptsize
+
+\textbf{Preprocessing}
+\begin{itemize}
+\item Letterbox resize to $640\times640$ with aspect-ratio preservation.
+\item Bounding boxes rescaled in YOLO format.
+\item Invalid and very small boxes ($<5$ px) removed.
+\end{itemize}
+
+\vspace{0.3em}
+
+\textbf{Training-time Augmentation (Ultralytics)}
+\begin{itemize}
+\item Geometric: rotation, translation, scaling, and flips.
+\item Photometric: HSV augmentation.
+\item Composite: Mosaic, MixUp, and Random Erasing.
+\end{itemize}
+
+\vspace{0.3em}
+
+\textbf{Effective Data Expansion}
+\begin{itemize}
+\item Base training images: 16,650.
+\item Augmentation was applied online during training.
+\item This improved robustness to scale, illumination, and viewpoint variation.
+\end{itemize}
+
+\end{frame}
+
+% ── SLIDE: Evaluation Protocol ────────────────────────────────────────────
+\begin{frame}{Evaluation Protocol — Two Distinct Settings}
+\small
+\textbf{Two evaluation settings were used.}
+\begin{itemize}
+    \item Ultralytics \texttt{val()} and pycocotools use different AP interpolation.
+    \item All final reported results use the unified protocol only.
+\end{itemize}
+
+\vspace{0.5em}
+\begin{table}
+\centering\scriptsize
+\begin{tabular}{lll}
+\toprule
+\textbf{Setting} & \textbf{Default (diagnostic only)} & \textbf{Unified (all final results)} \\
+\midrule
+Tool & Ultralytics \texttt{val()} & pycocotools COCOeval \\
+imgsz & 640 & 768 \\
+TTA & No & Yes (3 scales + H-flip) \\
+Split & Val & \textbf{Test} \\
+Purpose & Architecture search & \textbf{All reported tables} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.3em}
+\small
+\textbf{Rule:} all final comparisons use the same unified protocol.
+\end{frame}
+
+% ── SLIDE: YOLO11m Injection Points ──────────────────────────────────────
+\begin{frame}{YOLO11m Architecture and Injection Points}
+\small
+\textbf{Surgical injection inserts a lightweight module into selected YOLO11m layers.}
+\begin{itemize}
+    \item The pretrained checkpoint is preserved as the base detector.
+    \item Each module is wrapped by a ReZero gate: $Y = X + \text{clip}(\alpha, 0, 0.5) \cdot M(X)$.
+    \item The gate starts near zero to limit early perturbation.
+\end{itemize}
+
+\vspace{0.3em}
+\begin{table}
+\centering\scriptsize
+\begin{tabular}{lccc}
+\toprule
+\textbf{Layer} & \textbf{Module Injected} & \textbf{Feature Map (640px)} & \textbf{Role in network} \\
+\midrule
+10 & HyperPatch & $B\times256\times40\times40$ & Backbone bottleneck \\
+16 & DyHead, OSPA & $B\times256\times40\times40$ & Neck P3 \\
+19 & DyHead, OSPA & $B\times512\times20\times20$ & Neck P4 \\
+22 & DyHead        & $B\times512\times10\times10$ & Neck P5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\vspace{0.2em}
+\scriptsize Shared gating used $\alpha_\text{init}=0.01$ and $\alpha_\text{max}=0.50$.
+\end{frame}
+
+% ── SLIDE: Architecture figure ────────────────────────────────────────────
+\begin{frame}{YOLO11m with Injection Points — Schematic}
+\centering
+\includegraphics[width=0.92\linewidth,height=0.75\textheight,keepaspectratio]{Figures/figure2.png}
+\end{frame}
+
+% ── SLIDE: DyHead diagram ─────────────────────────────────────────────────
+\begin{frame}{GatedDyHead — Module Diagram}
+\centering
+\includegraphics[width=\linewidth,height=0.80\textheight,keepaspectratio]{Figures/figure4.png}
+\end{frame}
+
+
+% ── SLIDE: DyHead explanation ─────────────────────────────────────────────
+
+
+% ╔══════════════════════════════════════════════════════════════════╗
+% ║   GATEDDYHEAD — COMPLETE MULTI-SLIDE EXPLANATION               ║
+% ║   Replace your two existing DyHead slides with these.           ║
+% ║   Keep your \begin{frame}{GatedDyHead — Module Diagram} slide   ║
+% ║   first, then drop these immediately after.                     ║
+% ╚══════════════════════════════════════════════════════════════════╝
+
+
+% ══════════════════════════════════════════════════════════════════
+% ══════════════════════════════════════════════════════════════════
+%  GATED DYHEAD
+% ══════════════════════════════════════════════════════════════════
+
+% ── SLIDE 1A: Concept & Motivation ────────────────────────────────
+\begin{frame}{GatedDyHead — Adaptive Neck Refinement}
+\textbf{Concept: Multi-Dimensional Feature Attention}
+Rather than applying uniform processing, GatedDyHead dynamically recalibrates neck feature maps across three distinct dimensions to isolate damage-specific signals.
+
+\vspace{1.2em}
+\begin{columns}[T]
+\column{0.32\textwidth}
+\centering
+\textcolor{orange}{\Large\textbf{1 Scale}}\\[4pt]
+\textbf{Channel Recalibration}\\
+\vspace{0.3em}
+\small\textit{Amplifies feature channels highly correlated with specific crack morphologies.}
+
+\column{0.32\textwidth}
+\centering
+\textcolor{violet}{\Large\textbf{2 Spatial}}\\[4pt]
+\textbf{Local Refinement}\\
+\vspace{0.3em}
+\small\textit{Spatially highlights distinct damage regions while suppressing background noise.}
+
+\column{0.32\textwidth}
+\centering
+\textcolor{red}{\Large\textbf{3 Task}}\\[4pt]
+\textbf{Detection Routing}\\
+\vspace{0.3em}
+\small\textit{Optimizes extracted features specifically for bounding box regression and classification.}
+\end{columns}
+
+\vspace{1.8em}
+\centering
+\small\textit{Injected at neck scales P3, P4, and P5 to process small, medium, and large defects independently.}
+\end{frame}
+% ── SLIDE 2A: Mechanics (Scale & Spatial) ─────────────────────────
+\begin{frame}{GatedDyHead — Mechanics: Scale and Spatial Attention}
+\textbf{Input Feature Map:} $\mathbf{X} \in \mathbb{R}^{B \times C \times H \times W}$ \quad \textit{(e.g., $B \times 256 \times 40 \times 40$)}
+
+\vspace{0.8em}
+\textbf{1. Scale-Aware Attention (Channel Recalibration)}
+$$\mathbf{X}_{\text{scale}} = \mathbf{X} \odot \sigma\Bigl(\mathcal{F}_{\text{mlp}}\big(\text{GAP}(\mathbf{X})\big) + \mathcal{F}_{\text{mlp}}\big(\text{GMP}(\mathbf{X})\big)\Bigr)$$
+\begin{itemize}\small
+    \item $\text{GAP} / \text{GMP}$: Global Average and Max Pooling.
+    \item $\mathcal{F}_{\text{mlp}}$: Shared bottleneck ($C \to \frac{C}{4} \to C$).
+    \item $\sigma$: HardSigmoid activation.
+\end{itemize}
+
+\vspace{0.8em}
+\textbf{2. Spatial-Aware Attention (Local Focus)}
+$$\mathbf{X}_{\text{spatial}} = \mathbf{X}_{\text{scale}} \odot \sigma\Bigl(\text{BN}\big(\text{DWConv}_{7\times7}(\mathbf{X}_{\text{scale}})\big)\Bigr)$$
+\begin{itemize}\small
+    \item $\text{DWConv}_{7\times7}$: Depthwise convolution preserves channel independence.
+\end{itemize}
+\end{frame}
+
+% ── SLIDE 2B: Mechanics (Task & ReZero) ───────────────────────────
+\begin{frame}{GatedDyHead — Mechanics: Task Attention and Gating}
+
+\textbf{3. Task-Aware Attention (Feature Routing)}
+$$\mathbf{X}_{\text{task}} = \mathbf{X}_{\text{spatial}} \odot \sigma\Bigl(\mathcal{W}_2\big(\delta(\mathcal{W}_1(\text{GAP}(\mathbf{X}_{\text{spatial}})))\big)\Bigr)$$
+\begin{itemize}\small
+    \item $\mathcal{W}_1, \mathcal{W}_2$: Learned linear projections.
+    \item $\delta$: ReLU activation.
+\end{itemize}
+
+\vspace{1.2em}
+\textbf{4. ReZero Residual Integration}
+$$\tilde{\mathbf{X}} = \mathbf{X} \;+\; \underbrace{\text{clip}(\alpha_\ell,\;0,\;0.5)}_{\text{Learned scalar gate}} \;\cdot\; \mathbf{X}_{\text{task}}$$
+
+\vspace{0.6em}
+\textbf{Final Output:} $\tilde{\mathbf{X}} \in \mathbb{R}^{B \times C \times H \times W}$
+\begin{itemize}\small
+    \item Feature map dimensions are strictly preserved.
+    \item $\alpha_\ell$ initializes near $0$ to stabilize early fine-tuning.
+\end{itemize}
+\end{frame}
+
+
+
+% ── SLIDE: HyperPatch diagram ─────────────────────────────────────────────
+\begin{frame}{GatedHyperPatch-L10 — Module Diagram}
+\centering
+\includegraphics[width=\linewidth,height=0.70\textheight,keepaspectratio]{Figures/figure5.png}
+\end{frame}
+% ══════════════════════════════════════════════════════════════════
+%  GATED HYPERPATCH-L10
+% ══════════════════════════════════════════════════════════════════
+% ══════════════════════════════════════════════════════════════════
+%  GATED HYPERPATCH-L10
+% ══════════════════════════════════════════════════════════════════
+
+% ── SLIDE 1: Pure Concept ─────────────────────────────────────────
+\begin{frame}{GatedHyperPatch-L10 — Concept and Motivation}
+
+\textbf{Core Problem:} Euclidean space distorts complex, branching topologies (e.g., D20 alligator cracks) due to its limited polynomial volume growth.
+
+\vspace{1.2em}
+\begin{columns}[T]
+
+\column{0.48\textwidth}
+\textbf{1. The Hyperbolic Advantage}
+\vspace{0.4em}
+\begin{itemize}\small
+    \item \textbf{Geometry:} The Poincaré ball exhibits exponential volume expansion.
+    \item \textbf{Alignment:} Naturally embeds tree-like, hierarchical data.
+    \item \textbf{Outcome:} Clusters complex crack branches without structural crowding.
+\end{itemize}
+
+\column{0.48\textwidth}
+\textbf{2. Patchification Efficiency}
+\vspace{0.4em}
+\begin{itemize}\small
+    \item \textbf{Bottleneck:} Standard attention at Layer 10 ($40\times40$) requires $1{,}600^2$ interactions.
+    \item \textbf{Method:} Group the spatial grid into $4\times4$ patches.
+    \item \textbf{Outcome:} Reduces the sequence to 100 structural tokens, minimizing overhead.
+\end{itemize}
+
+\end{columns}
+\end{frame}
+
+% ── SLIDE 2: Mechanics & Flow ─────────────────────────────────────
+\begin{frame}[shrink=27]{GatedHyperPatch-L10 — Mathematical Mechanics}
+
+\textbf{1. Dimensional Reduction \& Patchification}
+$$\mathbf{X} \in \mathbb{R}^{B \times 256 \times 40 \times 40} \;\xrightarrow{\text{Conv} + \text{Patchify}}\; \mathbf{T} \in \mathbb{R}^{B \times 100 \times 128}$$
+
+\vspace{0.4em}
+\textbf{2. Hyperbolic Projection}
+Tokens are mapped into the Poincaré ball governed by a learnable curvature $c$:
+$$\mathbf{q}_i^H = \text{proj}_{\mathcal{B}}\!\left(\frac{\mathbf{q}_i}{\sqrt{d}}\;;\;c\right)$$
+
+\vspace{0.4em}
+\textbf{3. Distance-Based Attention}
+Attention weights use hyperbolic distance ($d_H$), constrained by a local window mask ($M_{ij}$):
+$$A_{ij} = \text{softmax}_j\!\left(\frac{-d_H(\mathbf{q}_i^H,\mathbf{k}_j^H)}{\tau} + M_{ij}\right)$$
+
+\vspace{0.4em}
+\textbf{4. ReZero Residual Integration}
+$$\tilde{\mathbf{X}} = \mathbf{X} \;+\; \underbrace{\text{clip}(\alpha_\ell,\;0,\;0.5)}_{\text{Learned scalar gate}} \;\cdot\; \text{Unpatchify}(\mathbf{A}\mathbf{V})$$
+\small\textit{The output shape strictly preserves the original $B \times 256 \times 40 \times 40$ dimensions.}
+\end{frame}
+
+
+
+% ── SLIDE G: The Abstraction Principle ───────────────────────────
+\begin{frame}{GatedHyperPatch-L10 — Why Layer 10? The Abstraction Principle}
+\textbf{HyperPatch was evaluated at four candidate layers.}
+
+\vspace{0.2em}
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{cccc}
+\toprule
+\textbf{Layer} & \textbf{Resolution} & \textbf{Tokens} & \textbf{mAP@50:95} \\
+\midrule
+16 & $80\times80$ & 6{,}400 & 31.62\% \quad\textcolor{red}{worst} \\
+13 & $40\times40$ & 1{,}600 & 31.97\% \\
+22 & $20\times20$ &    400  & 32.45\% \\
+10 & $20\times20$ &    400  & \textbf{32.46\%} \quad\textcolor{green!50!black}{best} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.25em}
+\textbf{Main finding:}
+\begin{itemize}
+    \item Higher-resolution layers contain many more tokens.
+    \item This increases diffusion and hinders learning.
+    \item Layer 10 provides the best compact semantic representation.
+\end{itemize}
+
+\end{frame}
+
+% ── SLIDE H: Results and ensemble value ───────────────────────────
+\begin{frame}{GatedHyperPatch-L10 — Results and Ensemble Contribution}
+
+\begin{columns}[T]
+\column{0.46\textwidth}
+
+\textbf{Solo performance (test set):}
+\vspace{0.4em}
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{lcc}
+\toprule
+Model & mAP@50 & $\Delta$ \\
+\midrule
+Baseline   & 64.11\% & --- \\
++HyperPatch & 62.82\% & \textcolor{red}{$-1.29\%$} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.5em}
+
+
+\column{0.52\textwidth}
+
+\textbf{Ensemble contribution:}
+\begin{itemize}\small
+    \item Highest recall among individual models on D00.
+    \item Prediction behaviour differs from other variants.
+    \item S23 assigns the highest D40 weight to HyperPatch.
+\end{itemize}
+
+\vspace{0.4em}
+\begin{block}{Ablation}
+\small Removing HyperPatch from S23 reduces D40 validation AP@50.
+\end{block}
+
+\end{columns}
+\end{frame}
+% -------------------------------------
+
+
+% ── SLIDE: CrackSurgeon diagram ────────────────────────────────────────────
+\begin{frame}{CrackSurgeon OSPA — Module Diagram}
+\centering
+\includegraphics[width=0.92\linewidth,height=0.70\textheight,keepaspectratio]{Figures/figure6.png}
+\end{frame}
+
+
+% ══════════════════════════════════════════════════════════════════
+%  CRACKSURGEON OSPA
+% ══════════════════════════════════════════════════════════════════
+
+% ── SLIDE 1A: The Problem ─────────────────────────────────────────
+\begin{frame}{CrackSurgeon OSPA — Motivation and Anisotropy}
+\textbf{The Limitation of Isotropic Feature Extraction}
+\vspace{0.5em}
+\begin{itemize}\small
+    \item Standard convolutions (e.g., $3\times3$) apply isotropic receptive fields, treating all spatial directions uniformly.
+    \item Conversely, road damage morphology is strictly anisotropic and exhibits strong geometric bias.
+\end{itemize}
+
+\vspace{0.8em}
+\textbf{Geometric Classification of Road Damage:}
+\vspace{0.4em}
+\begin{itemize}\small
+    \item \textbf{D00 (Longitudinal):} Characterized by dominant horizontal continuity.
+    \item \textbf{D10 (Transverse):} Characterized by dominant vertical continuity.
+    \item \textbf{D20 (Alligator):} Characterized by complex $45^\circ$ and $-45^\circ$ diagonal branching structures.
+\end{itemize}
+\end{frame}
+
+
+
+% ── SLIDE 2: Mechanics & Flow ─────────────────────────────────────
+\begin{frame}[shrink=27]{CrackSurgeon OSPA — Mathematical Mechanics}
+
+\textbf{1. Preprocessing \& Directional Pooling}
+Input $\mathbf{X}$ is compressed ($\text{Conv}_{1\times1} \to \text{BN} \to \text{SiLU}$), then pooled across four geometric axes to yield context maps:
+$$C_H, \quad C_V, \quad C_{D1}, \quad C_{D2} \;\in\; \mathbb{R}^{B \times C \times H \times W}$$
+
+\vspace{0.4em}
+\textbf{2. Learnable Softmax Fusion}
+A learned logit vector $\mathbf{w} \in \mathbb{R}^4$ dynamically re-weights the importance of each direction:
+$$\mathbf{F} = \bar{w}_H C_H \;+\; \bar{w}_V C_V \;+\; \bar{w}_{D1} C_{D1} \;+\; \bar{w}_{D2} C_{D2} \quad \text{where } \bar{\mathbf{w}} = \text{softmax}(\mathbf{w})$$
+
+\vspace{0.4em}
+\textbf{3. Multiplicative Attention Gate}
+$$\mathbf{A} = \sigma\Bigl(\text{BN}\big(\text{Conv}_{1\times1}(\mathbf{F})\big)\Bigr)$$
+
+\vspace{0.4em}
+\textbf{4. ReZero Residual Integration}
+$$\tilde{\mathbf{X}} = \mathbf{X} \;+\; \underbrace{g_\ell}_{\text{Learned scalar}} \cdot (\mathbf{X} \odot \mathbf{A})$$
+\small\textit{This selectively amplifies directionally aligned cracks while suppressing isotropic background noise.}
+\end{frame}
+
+
+% ── SLIDE H1: Overall Results ─────────────────────────────────────
+\begin{frame}{CrackSurgeon OSPA — Overall Performance}
+
+\textbf{Solo performance (RDD2022 test set):}
+\vspace{0.5em}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{lcc}
+\toprule
+Model & mAP@50 & $\Delta$ \\
+\midrule
+Baseline      & 64.11\% & --- \\
++CrackSurgeon & 64.38\% & \textcolor{green!50!black}{$+0.27\%$} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.6em}
+\textbf{Observation:}
+\begin{itemize}
+\item CrackSurgeon is the only surgical variant that improves the baseline.
+\end{itemize}
+
+\vspace{0.5em}
+
+\textbf{Interpretation:}
+\begin{itemize}
+\item Fixed directional kernels avoid cold-start behaviour.
+\item The module aligns well with D20 and D40 structure.
+\end{itemize}
+
+\end{frame}
+
+% ── SLIDE H2: Per-Class Gains ─────────────────────────────────────
+\begin{frame}{CrackSurgeon OSPA — Per-Class Analysis}
+
+\textbf{Per-class performance (RDD2022 test set):}
+\vspace{0.5em}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{lcc}
+\toprule
+Class & Baseline & +OSPA \\
+\midrule
+D00 & 64.70\% & 64.58\% \\
+D10 & 61.52\% & 61.37\% \\
+D20 & 73.37\% & \textbf{\textcolor{green!50!black}{74.07\%}} \\
+D40 & 56.83\% & \textbf{\textcolor{green!50!black}{57.52\%}} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.6em}
+
+\begin{block}{Why D20 improves the most}
+\small
+Diagonal branching in D20 is consistent with the proposed directional kernels.
+\end{block}
+
+\end{frame}
+
+
+% ── SLIDE: WBF Strategy ───────────────────────────────────────────────────
+\begin{frame}{Class-wise WBF Strategy (S23)}
+\centering
+\includegraphics[width=0.92\linewidth,height=0.75\textheight,keepaspectratio]{Figures/figure7.png}
+\end{frame}
+% % ══════════════════════════════════════════════════════════════════
+%  CLASS-WISE WBF (S23) — FIXED SLIDES (no overflow)
+
+
+
+
+
+
+
+\begin{frame}{Skip-Box Threshold ($\sigma = 0.001$)}
+
+\textbf{Skip-box threshold controls candidate retention.}
+
+\vspace{0.6em}
+
+\textbf{Why $\sigma = 0.001$?}
+\begin{itemize}
+\item Thin cracks often yield low-confidence predictions.
+\item Higher thresholds suppress useful boxes.
+\item Lower $\sigma$ improves consensus-based recovery.
+\end{itemize}
+
+\vspace{0.6em}
+
+\textbf{Key Result:}
+\begin{itemize}
+\item $\sigma: 0.004 \rightarrow 0.001$
+\item Largest validation gain: \textbf{+1.16\% mAP@50}.
+\end{itemize}
+
+\end{frame}
+
+
+% ── SLIDE: Recalibration diagram ──────────────────────────────────────────
+\begin{frame}{Post-fusion Recalibration — PMCNet and AMCRNet}
+\centering
+\includegraphics[width=0.92\linewidth,height=0.60\textheight,keepaspectratio]{Figures/figure8.png}
+
+\vspace{0.4em}
+\scriptsize
+Score blending: $s' = (1-\alpha)\,s_\text{WBF} + \alpha\,\hat{q}$, where $\hat{q} = P(\text{TP})$ predicted from box features.
+\end{frame}
+
+% ══════════════════════════════════════════════════════════════════
+%  POST-FUSION RECALIBRATION — PMCNET AND AMCRNET
+%  Keep your figure8 diagram slide first, then add these.
+%  Replace your single comparison slide with all of these.
+% ══════════════════════════════════════════════════════════════════
+
+% ── SLIDE A: Why recalibration is needed ─────────────────────────
+\begin{frame}{Post-Fusion Recalibration — Why Is It Needed?}
+\textbf{WBF scores are not sufficient for final ranking.}
+
+\vspace{0.7em}
+\begin{itemize}
+    \setlength\itemsep{0.45em}
+    \item Low $\sigma$ admits many low-confidence boxes.
+    \item Some are valid detections; many remain false positives.
+    \item Raw WBF score is not a reliable quality estimate.
+\end{itemize}
+
+\vspace{0.8em}
+\textbf{Solution:} train a box-level quality predictor.
+
+\vspace{0.4em}
+For each merged box, predict $P(\text{TP})$ and blend it with the WBF score:
+
+$$s' = (1-\alpha)\,s_{\text{WBF}} \;+\; \alpha\,\underbrace{P(\text{TP})}_{\text{predicted quality}}$$
+
+\vspace{0.5em}
+\textit{This improves ranking quality after fusion.}
+
+\end{frame}
+
+% ── SLIDE B: PMCNet — what it is ─────────────────────────────────
+\begin{frame}{PMCNet — Post-ensemble Meta-Confidence Network}
+\textbf{Model:} XGBoost classifier with 14 box-level features.
+
+\vspace{0.6em}
+\textbf{Features extracted per WBF box:}
+
+\vspace{0.3em}
+\begin{columns}[T]
+\column{0.48\textwidth}
+\begin{itemize}
+    \item Box geometry: $c_x, c_y, w, h$, area
+    \item Aspect ratio and log area
+    \item WBF score and source count
+\end{itemize}
+
+\column{0.48\textwidth}
+\begin{itemize}
+    \item IoU with top-scoring box
+    \item Per-source confidence max and mean
+    \item Consensus overlap
+    \item Class one-hot index
+\end{itemize}
+\end{columns}
+
+\vspace{0.7em}
+\textbf{Training:} 107,238 val-split WBF boxes · 9,887 true positives (9.2\%)\\
+\textbf{Label:} TP = 1 if IoU $\geq 0.5$ with ground truth, else FP = 0
+
+\vspace{0.6em}
+\textbf{Hyperparameters:} 300 trees, depth 5, lr 0.05, scale\_pos\_weight 9.85.
+
+\end{frame}
+
+% ── SLIDE C: PMCNet — results and limitation ─────────────────────
+\begin{frame}{PMCNet — Results}
+\textbf{Best blend weight: $\alpha = 0.70$.}
+
+\vspace{0.25em}
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Stage} & \textbf{mAP@50} & \textbf{mAP@50:95} & \textbf{$\Delta$ vs baseline} \\
+\midrule
+Baseline        & 64.11\% & 31.64\% & --- \\
+S23 WBF         & 64.74\% & 32.49\% & $+0.63\%$ \\
++PMCNet         & \textbf{66.41\%} & 33.09\% & $\mathbf{+2.30\%}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.25em}
+
+
+\end{frame}
+
+% ── SLIDE D: AMCRNet — what is new ───────────────────────────────
+\begin{frame}{AMCRNet — What Is New Over PMCNet?}
+\textbf{AMCRNet introduces two changes.}
+
+\vspace{0.6em}
+\textbf{1. A neural network instead of XGBoost:}
+$$\text{FC}\;20{\to}128 \;\to\; \text{BN} \;\to\; \text{GELU} \;\to\; \text{FC}\;128{\to}64 \;\to\; \text{FC}\;64{\to}32 \;\to\; \text{FC}\;32{\to}1 \;\to\; \sigma$$
+
+Trained with \textbf{Binary Focal Loss} ($\gamma=2$, $\alpha=0.75$).
+
+\vspace{0.7em}
+\textbf{2. Six new features beyond PMCNet's 14:}
+
+\vspace{0.3em}
+\begin{itemize}
+    \setlength\itemsep{0.4em}
+    \item image-level score statistics;
+    \item class density and relative score;
+    \item elongation and compactness descriptors.
+\end{itemize}
+
+\end{frame}
+
+% ── SLIDE E: AMCRNet — clean training protocol ───────────────────
+\begin{frame}{AMCRNet — Clean Training Protocol}
+\textbf{Training data:} 531,570 train-split WBF boxes and 35,741 true positives.
+
+\vspace{0.6em}
+\textbf{Validation data is excluded from feature-model training.}
+
+\vspace{0.4em}
+\begin{enumerate}
+    \setlength\itemsep{0.5em}
+    \item Generate WBF predictions on the \textbf{training set} from all five models
+    \item Label each training box as TP or FP against training ground truth
+    \item Train AMCRNet on these labelled training boxes
+    \item Sweep $\alpha$ on the \textbf{validation set} to select blending ratio
+    \item Evaluate final result on the \textbf{held-out test set}
+\end{enumerate}
+
+\vspace{0.6em}
+\textit{Only the blending scalar $\alpha$ is selected on validation data.}
+
+\end{frame}
+
+% ── SLIDE F: Final comparison ────────────────────────────────────
+\begin{frame}{PMCNet vs AMCRNet — Final Comparison}
+
+\small
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Property} & \textbf{PMCNet} & \textbf{AMCRNet} \\
+\midrule
+Model           & XGBoost           & 3-layer MLP \\
+Features        & 14-dim            & 20-dim \\
+Training data   & Val WBF           & Train WBF \\
+mAP@50          & \textbf{66.41\%}  & 66.36\% \\
+mAP@50:95       & 33.09\%           & \textbf{33.46\%} \\
+Recall          & 61.63\%           & \textbf{62.26\%} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.5em}
+\begin{itemize}
+\item PMCNet gives the best mAP@50.
+\item AMCRNet gives the best mAP@50:95 and recall.
+\item AMCRNet uses the cleaner training protocol.
+\end{itemize}
+
+\end{frame}
+
+
+%================================================
+\section{Experimental Results}
+%================================================
+
+% ── SLIDE: Experimental Results Section 
+\begin{frame}
+\centering
+
+\vspace{2cm}
+
+{\Huge \textbf{Experimental Results}}
+
+\vspace{0.6cm}
+
+{\large
+Performance Evaluation on RDD2022\\
+\vspace{0.2cm}
+Individual Models, Ensemble, and Recalibration
+}
+
+\end{frame}
+
+% ── SLIDE: Individual model results ──────────────────────────────────────
+\begin{frame}{Individual Model Results — Test Set, Unified Protocol}
+\scriptsize
+\begin{table}
+\centering
+\begin{tabular}{lccccr}
+\toprule
+\textbf{Model} & \textbf{P (\%)} & \textbf{R (\%)} & \textbf{mAP@50 (\%)} & \textbf{mAP@50:95 (\%)} & \textbf{$\Delta$50} \\
+\midrule
+YOLO11m Baseline    & 68.29 & 59.54 & 64.11 & 31.64 & --- \\
++GatedDyHead        & 68.51 & 59.10 & 63.87 & 31.37 & $-$0.24 \\
++HyperPatch-L10     & 65.61 & 60.35 & 62.82 & 30.48 & $-$1.29 \\
++CrackSurgeon (OSPA)& 67.66 & 60.29 & \textbf{64.38} & \textbf{31.68} & $\mathbf{+0.27}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.5em}
+\small\textbf{Key findings:}
+\begin{itemize}
+    \item CrackSurgeon is the only variant that improves the baseline.
+    \item DyHead and HyperPatch increase recall but reduce precision.
+    \item The models remain complementary for ensemble design.
+\end{itemize}
+\end{frame}
+
+% ══════════════════════════════════════════════════════════════════
+%  PART 1 — UPDATED PER-CLASS SLIDE (HP-Stripe removed)
+% ══════════════════════════════════════════════════════════════════
+
+\begin{frame}{Per-Class AP@50 — Individual Models (Test Set)}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{D00} & \textbf{D10} & \textbf{D20} & \textbf{D40} & \textbf{Mean} \\
+\midrule
+Baseline          & 64.70 & 61.52 & 73.37 & 56.83 & 64.11 \\
++GatedDyHead      & 63.63 & \textbf{62.26} & 73.34 & 56.24 & 63.87 \\
++HyperPatch-L10   & 63.23 & 59.17 & 73.14 & 55.72 & 62.82 \\
++CrackSurgeon     & 64.58 & 61.37 & \textbf{74.07} & \textbf{57.52} & \textbf{64.38} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.05em}
+\textbf{Complementarity pattern:}
+\begin{itemize}
+    \setlength\itemsep{0.1em}
+    \item DyHead is strongest on D10.
+    \item CrackSurgeon is strongest on D20 and D40.
+    \item HyperPatch contributes useful D00 recall.
+    \item No single model dominates all classes.
+\end{itemize}
+
+\end{frame}
+
+
+% ══════════════════════════════════════════════════════════════════
+%  PART 2 — NEGATIVE RESULTS SECTION
+%  Place these after your main results slides.
+% ══════════════════════════════════════════════════════════════════
+
+% ── SLIDE NR-1 to NR-5 condensed in second-pass version ───────────
+\iffalse
+\begin{frame}{Negative Results — Architectural Directions That Did Not Work}
+\textbf{Several additional variants were evaluated and rejected.}
+
+\vspace{0.5em}
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Variant} & \textbf{mAP@50 (val)} & \textbf{$\Delta$ vs baseline} \\
+\midrule
+HP-C2PSA-Stripe (v12)   & 62.59\% & \textcolor{red}{$-1.28\%$} \\
+HG+HP Phase 1 (gate bug) & 62.16\% & \textcolor{red}{$-0.90\%$} \\
+HG+HP Phase 2 (uniform attn) & 61.99\% & \textcolor{red}{$-1.07\%$} \\
+H$^2$RFN Neck Fusion    & 58.40\% & \textcolor{red}{$-5.47\%$} \\
+Poincaré Head           & 58.90\% & \textcolor{red}{$-4.97\%$} \\
+Spherical Classifier    & 37.40\% & \textcolor{red}{$-26.47\%$} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.4em}
+\textit{These outcomes informed the final design choices.}
+
+\end{frame}
+
+% ── SLIDE NR-2: HP-Stripe — what it is ───────────────────────────
+\begin{frame}{HP-C2PSA-Stripe (v12) — What It Is}
+\textbf{HP-C2PSA-Stripe replaces local window attention with stripe attention.}
+
+\vspace{0.6em}
+\begin{itemize}
+    \setlength\itemsep{0.5em}
+    \item Row stripe models horizontal continuity.
+    \item Column stripe models vertical continuity.
+    \item A learned $\lambda$ mixes both directions.
+    \item All remaining components match HyperPatch-L10.
+\end{itemize}
+
+\vspace{0.5em}
+\textbf{Motivation:} axis-aligned cracks may favour stripe structure.
+
+\end{frame}
+
+% ── SLIDE NR-3: HP-Stripe — why it failed ────────────────────────
+\begin{frame}{HP-C2PSA-Stripe (v12) — Why It Did Not Help}
+
+\textbf{Test set result:} mAP@50 = 62.76\% \quad ($-1.35\%$ vs baseline, $-0.06\%$ vs HP-v11)
+
+\vspace{0.7em}
+\textbf{Main issue: stripe attention was less focused than local-window attention.}
+\begin{itemize}
+    \setlength\itemsep{0.5em}
+    \item Stripe attention expands the candidate set.
+    \item This increases diffusion under random initialisation.
+    \item Attention entropy remained higher than the windowed version.
+\end{itemize}
+
+\vspace{0.6em}
+\textbf{Conclusion:} training dynamics were more important than geometric intuition.
+
+\end{frame}
+
+% ── SLIDE NR-4: HG+HP — the double-gating failure ────────────────
+\begin{frame}{HG + HP Combined — The Double-Gating Failure}
+\textbf{A HyperGraph and HyperPatch combination was evaluated at the same layer.}
+
+\vspace{0.6em}
+\textbf{Phase 1: double-gate bug}
+\begin{itemize}
+    \item Both modules shared one ReZero gate with $\alpha_{\text{init}} = 0.01$.
+    \item Effective contribution was $\hat{\alpha} = \alpha^2 \approx 10^{-4}$.
+    \item Neither module contributed useful signal.
+    \item Result: $-0.90\%$ mAP@50.
+\end{itemize}
+
+\vspace{0.6em}
+\textbf{Phase 2: gate fixed, but attention collapsed}
+\begin{itemize}
+    \item After the gating fix, both modules showed attention entropy $= 1.000$.
+    \item This corresponds to uniform pooling with no structural learning.
+    \item The optimizer reduced $\alpha$ from $0.05$ to $0.028$.
+    \item Result: $-1.07\%$ mAP@50.
+\end{itemize}
+
+\vspace{0.4em}
+\textit{Stacked attention modules increased optimization instability.}
+
+\end{frame}
+
+% ── SLIDE NR-5: H²RFN, Poincaré Head, Spherical Classifier ───────
+\begin{frame}{Other Failed Variants — Brief Diagnostic}
+
+\begin{itemize}
+    \setlength\itemsep{0.6em}
+
+    \item \textbf{H$^2$RFN Neck Fusion} \quad ($-5.5\%$)\\
+          Gate initialisation caused gradient starvation.
+
+    \item \textbf{Poincaré Classification Head} \quad ($-5.0\%$)\\
+          Ball saturation produced unstable distance behaviour.
+
+    \item \textbf{Spherical Classifier} \quad ($-26.5\%$)\\
+          Incorrect temperature initialisation caused logit collapse.
+
+\end{itemize}
+
+\vspace{0.5em}
+\textbf{Common issue:} unstable initialization or configuration.
+
+\end{frame}
+\fi
+
+
+
+
+% ── SLIDE: Final comparison ───────────────────────────────────────────────
+\begin{frame}{Final Test Comparison — All Methods, Identical Protocol}
+\scriptsize
+\textit{pycocotools COCOeval $\cdot$ imgsz=768 $\cdot$ TTA $\cdot$ test set (2{,}395 images, 5{,}437 GT boxes)}
+
+\vspace{0.3em}
+\begin{table}
+\centering
+\begin{tabular}{lccccr}
+\toprule
+\textbf{Method} & \textbf{P (\%)} & \textbf{R (\%)} & \textbf{mAP@50 (\%)} & \textbf{mAP@50:95 (\%)} & \textbf{$\Delta$50} \\
+\midrule
+YOLO11m Baseline        & 68.29 & 59.54 & 64.11 & 31.64 & --- \\
++GatedDyHead            & 68.51 & 59.10 & 63.87 & 31.37 & $-$0.24 \\
++HyperPatch-L10         & 65.61 & 60.35 & 62.82 & 30.48 & $-$1.29 \\
++HP-C2PSA-Stripe        & 67.92 & 58.87 & 62.76 & 30.24 & $-$1.35 \\
++CrackSurgeon (OSPA)    & 67.66 & 60.29 & 64.38 & 31.68 & $+$0.27 \\
+\midrule
+S23 WBF (6 sources)     & 68.01 & 61.36 & 64.74 & 32.49 & $+$0.63 \\
++PMCNet ($\alpha$=0.70) & \textbf{70.02} & 61.63 & \textbf{66.41} & 33.09 & $+$2.30 \\
++AMCRNet ($\alpha$=0.30)& 67.54 & \textbf{62.26} & 66.36 & \textbf{33.46} & $+$2.25 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.3em}
+\small\textbf{Read this table as:}
+\begin{itemize}
+    \item PMCNet provides the highest mAP@50 and precision.
+    \item AMCRNet provides the highest mAP@50:95 and recall.
+    \item AMCRNet uses leakage-free training.
+\end{itemize}
+\end{frame}
+
+% ── SLIDE: Per-class final ────────────────────────────────────────────────
+\begin{frame}{Per-Class AP@50 — Full Comparison (Test Set)}
+\scriptsize
+\begin{table}
+\centering
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Method} & \textbf{D00} & \textbf{D10} & \textbf{D20} & \textbf{D40} & \textbf{Mean} \\
+\midrule
+Baseline         & 64.70 & 61.52 & 73.37 & 56.83 & 64.11 \\
+\midrule
++GatedDyHead     & 63.63 & 62.26 & 73.34 & 56.24 & 63.87 \\
++HyperPatch-L10  & 63.23 & 59.17 & 73.14 & 55.72 & 62.82 \\
++HP-C2PSA-Stripe & 62.77 & 59.27 & 72.63 & 56.39 & 62.76 \\
++CrackSurgeon    & 64.58 & 61.37 & 74.07 & 57.52 & 64.38 \\
+\midrule
+S23 WBF          & 66.38 & 64.01 & 75.04 & 53.53 & 64.74 \\
+PMCNet           & \textbf{66.80} & \textbf{64.95} & 75.41 & 58.48 & \textbf{66.41} \\
+AMCRNet          & 66.66 & 64.17 & \textbf{75.97} & \textbf{58.64} & 66.36 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.4em}
+\small\textbf{Observations:}
+\begin{itemize}
+    \item PMCNet and AMCRNet improve all four classes over the baseline.
+    \item D20 shows the largest absolute gain.
+    \item D40 requires recalibration after WBF.
+\end{itemize}
+\end{frame}
+
+% ── SLIDE: D40 deep dive ─────────────────────────────────────────────────
+\begin{frame}{D40 Pothole — Why It Is the Hardest Class}
+\small
+\textbf{D40 remains the most difficult class.}
+
+\vspace{0.3em}
+\begin{columns}
+\column{0.5\textwidth}
+\begin{itemize}
+    \item Baseline: 56.83\%
+    \item Best individual: CrackSurgeon 57.52\%
+    \item WBF alone: \textcolor{red}{53.53\%} (performance drop)
+    \item After recalibration: 58.48--58.64\%
+\end{itemize}
+
+\column{0.5\textwidth}
+\textbf{Why WBF hurts D40:}
+\begin{itemize}\scriptsize
+    \item wide shape variation;
+    \item weak inter-model box alignment;
+    \item score dilution during fusion.
+\end{itemize}
+\end{columns}
+
+\vspace{0.5em}
+\textbf{Mitigations applied:}
+\begin{itemize}
+    \item lower D40 IoU threshold;
+    \item aspect-ratio filtering;
+    \item sliced inference for small potholes;
+    \item post-fusion recalibration.
+\end{itemize}
+\end{frame}
+
+% ── SLIDE: Literature comparison ──────────────────────────────────────────
+\begin{frame}{Literature Comparison (RDD2022 Benchmark)}
+\scriptsize
+
+\textit{Values are indicative because evaluation protocols differ across studies.}
+
+\vspace{0.4em}
+
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Method} & \textbf{Year} & \textbf{Type} & \textbf{Prec.} & \textbf{Rec.} & \textbf{mAP@50} & \textbf{mAP@50:95} \\
+\midrule
+
+
+
+Ensemble YOLO [1] & 2025 & Ensemble & 63.85 & 58.62 & 62.07 & 31.47 \\
+
+Attention Ensemble [2] & 2024 & Ensemble+TTA & 65.36 & 59.83 & 63.01 & 32.21 \\
+
+RDD-YOLO [3] & 2024 & Individual & 60.20 & 52.00 & 55.00 & 27.70 \\
+
+YOLO9tr [4] & 2024 & Individual & 64.50 & 56.40 & 60.70 & 31.60 \\
+
+\midrule
+
+\textbf{Ours: YOLO11m Baseline} & \textbf{2026} & Individual & 68.29 & 59.54 & 64.11 & 31.64 \\
+
+\textbf{Ours: S23 WBF} & \textbf{2026} & Ensemble & 68.01 & 61.36 & 64.74 & 32.49 \\
+
+\textbf{Ours: PMCNet} & \textbf{2026} & Ensemble+Meta & \textbf{70.02} & 61.63 & \textbf{66.41} & 33.09 \\
+
+\textbf{Ours: AMCRNet} & \textbf{2026} & Ensemble+Meta & 67.54 & \textbf{62.26} & 66.36 & \textbf{33.46} \\
+
+\bottomrule
+\end{tabular}
+}
+
+\vspace{0.5em}
+\small
+\textbf{Key result:} PMCNet and AMCRNet extend a strong YOLO11m baseline to state-of-the-art performance on RDD2022.
+
+\end{frame}
+
+
+%================================================
+\section{Conclusion}
+%================================================
+
+\begin{frame}{Summary of Findings}
+\small
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{What worked:}
+\begin{itemize}\scriptsize
+    \item CrackSurgeon improves the baseline as a single model.
+    \item Class-wise WBF improves fusion quality.
+    \item Post-fusion recalibration provides the largest overall gain.
+    \item Direction-aware design benefits D20 and D40.
+\end{itemize}
+
+\column{0.5\textwidth}
+\textbf{What did not work:}
+\begin{itemize}\scriptsize
+    \item Unconstrained global attention remained diffuse.
+    \item High-resolution HyperPatch was inefficient and less effective.
+    \item Geometry-only head replacements were unstable.
+    \item Incorrect gating severely degraded learning.
+\end{itemize}
+\end{columns}
+
+\vspace{0.5em}
+\begin{table}
+\centering\scriptsize
+\begin{tabular}{lcc}
+\toprule
+\textbf{Method} & \textbf{mAP@50 (\%)} & \textbf{mAP@50:95 (\%)} \\
+\midrule
+YOLO11m Baseline & 64.11 & 31.64 \\
+S23 WBF          & 64.74 & 32.49 \\
+PMCNet           & \textbf{66.41} & 33.09 \\
+AMCRNet (clean)  & 66.36 & \textbf{33.46} \\
+\bottomrule
+\end{tabular}
+\end{table}
+\end{frame}
+
+\begin{frame}{Limitations}
+\small
+\textbf{Current limitations:}
+\begin{itemize}
+    \item \textbf{Latency}: five models with sliced inference are not deployment-ready.
+    \item \textbf{D40 ceiling}: pothole performance remains well below D20.
+    \item \textbf{Country bias}: dominant regions may influence generalization.
+\end{itemize}
+
+
+\end{frame}
+
+\begin{frame}{References (1/2)}
+\footnotesize
+
+\begin{enumerate}
+
+\item Y.-L. Khor, Y. J. Wong, and M. Tham, “Generalized real-time road damage detection using ensemble YOLO,” in \textit{Proc. IEEE 15th Int. Conf. System Engineering and Technology (ICSET)}, 2025.
+
+\item S. Wang, H. Jiao, X. Su, and Q. Yuan, “An ensemble learning approach with attention mechanism for detecting pavement distress and disaster-induced road damage,” \textit{IEEE Trans. Intelligent Transportation Systems}, vol. 25, no. 10, 2024.
+
+\item Y. Li, C. Yin, Y. Lei, J. Zhang, and Y. Yan, “RDD-YOLO: Road damage detection algorithm based on improved YOLOv8,” \textit{Applied Sciences}, vol. 14, no. 8, p. 3360, 2024.
+
+\item S. Youwai, A. Chaiyaphat, and P. Chaipetch, “YOLO9tr: A lightweight model for pavement damage detection,” in \textit{Proc. IEEE Conf. Computer Vision and Pattern Recognition Workshops (CVPRW)}, 2024.
+
+\item X. Dai, Y. Chen, B. Xiao, D. Chen, M. Liu, and L. Yuan, “Dynamic head: Unifying object detection heads with attentions,” in \textit{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2021, pp. 7373--7382.
+
+\end{enumerate}
+
+\end{frame}
+
+\begin{frame}{References (2/2)}
+\footnotesize
+
+\begin{enumerate}
+\setcounter{enumi}{5}
+
+\item R. Solovyev, W. Wang, and T. Gabruseva, “Weighted boxes fusion: Ensembling boxes from different object detection models,” \textit{Image and Vision Computing}, vol. 107, p. 104117, 2021.
+
+\item T. Chen and C. Guestrin, “XGBoost: A scalable tree boosting system,” in \textit{Proc. 22nd ACM SIGKDD Int. Conf. Knowledge Discovery and Data Mining (KDD)}, 2016, pp. 785--794.
+
+\item T.-Y. Lin, P. Goyal, R. Girshick, K. He, and P. Dollár, “Focal loss for dense object detection,” in \textit{Proc. IEEE Int. Conf. Computer Vision (ICCV)}, 2017, pp. 2980--2988.
+
+\item H. Maeda, Y. Sekimoto, T. Seto, T. Kashiyama, and H. Omata, “RDD2022: A multi-national image dataset for automatic road damage detection,” in \textit{Proc. IEEE Int. Conf. Big Data}, 2022, pp. 6228--6236.
+
+\item Ultralytics, “YOLOv8/YOLO11 documentation,” 2024. [Online]. Available: https://docs.ultralytics.com
+
+\end{enumerate}
+
+\end{frame}
+
+
+\begin{frame}
+\centering
+
+\vspace{2.5cm}
+
+{\Huge \textbf{Thank You}}
+
+\vspace{0.5cm}
+
+{\large Questions?}
+
+\vspace{1cm}
+
+{\small Harison Viju \\
+M.Tech CSE — CUSAT}
+
+\end{frame}
+\end{document}
+\title[Road Damage Detection]{%
+  Road Damage Detection using Class-wise Ensemble Fusion and Confidence Recalibration
+}
+\subtitle{M.Tech Dissertation Evaluation}
+\author[Harison Viju]{%
+  \textbf{Harison Viju}\\[2pt]
+  \small Reg.\ No.\ 24100397
+}
+\institute[CUSAT]{%
+  Department of Computer Science and Engineering\\
+  Cochin University of Science and Technology (CUSAT)
+}
+\date{March 2026}
